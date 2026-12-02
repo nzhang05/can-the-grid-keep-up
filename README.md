@@ -15,7 +15,7 @@ whether supply covers demand hour by hour, in normal and extreme weather.
 | v0 | Data foundations: fetchers, cleaning, manual inputs, first chart | done |
 | v1 | Demand: low / mid / high data center GW by year to 2030, cross-checked against Epoch AI | done |
 | v2 | Supply: what gets built, by fuel, to 2030 (EIA-860M + ERCOT queue timed by completion history) | done |
-| v3 | Hourly adequacy: expected rotating-outage events and headroom, every hour of five weather years | first version, assumptions proposed |
+| v3 | Hourly adequacy: expected rotating-outage events and headroom, every hour of seven weather years | done |
 | v4 | Flexibility analysis and dashboard launch | planned |
 
 ## Quick start

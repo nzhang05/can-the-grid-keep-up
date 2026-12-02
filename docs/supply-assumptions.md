@@ -100,7 +100,7 @@ backlog at 246 GW against about 60 GW of yearly production, says plants reservin
 come online in 2032 or later, and puts construction at 50 months from investment decision plus
 about 15 months before it. Projects with a signed agreement keep the curve timing (some already
 hold turbines). Effect: mid-case gas in 2030 falls from 75.0 to 67.9 GW, and v3's mid-case
-expected outage events in 2030 rise from 0.15 to 0.81 a year.
+expected outage events in 2030 rise about fivefold (0.15 to 0.81 with five weather years).
 [Brattle, 2026 ERCOT CONE Study](https://www.brattle.com/wp-content/uploads/2026/11/2026-ERCOT-CONE-Study.pdf)
 
 ### Tax-credit cliff for wind and solar

@@ -66,12 +66,12 @@ if summary.empty:
 else:
     st.plotly_chart(charts.v3_adequacy(summary), width="stretch")
     st.caption(
-        "Every hour of five weather years (2019-2023), replayed on each future year's grid: "
+        "Every hour of seven weather years (2019-2025), replayed on each future year's grid: "
         "load scaled to today and grown, plus new data centers; wind and solar from each "
         "hour's weather; batteries shaving the tightest hours; gas, coal and nuclear plants "
         "failing at random at their forced outage rates, with extra outages in winter storms. "
-        "A Uri-like storm is weighted at its 2% yearly chance. A calibration term (5.6 GW of "
-        "resources the model can't see) makes the model match ERCOT's 2019-2023 emergency "
+        "A Uri-like storm is weighted at its 2% yearly chance. A calibration term (5.75 GW of "
+        "resources the model can't see) makes the model match ERCOT's 2019-2025 emergency "
         "record. Assumptions: docs/adequacy-assumptions.md."
     )
     room = adequacy.load_results("adequacy_headroom")

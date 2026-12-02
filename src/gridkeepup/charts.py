@@ -211,12 +211,14 @@ def v3_adequacy(summary: pd.DataFrame | None = None) -> go.Figure:
                        text="Texas standard: 0.1 (one event in 10 years)")
     worst = mid["lole"].idxmax()
     share = mid["winter_share"].mean()
+    wys = adequacy.load_results("adequacy_by_weather_year")["weather_year"]
+    wy = f"{wys.min()}-{wys.max()}" if len(wys) else "2019-2025"
     fig.update_layout(
         title={"text": f"Mid case: {mid['lole'].min():.2f}-{mid['lole'].max():.2f} expected "
                        f"rotating-outage events a year, above Texas's 0.1 standard "
                        f"(tightest: {worst})"
                        f"<br><sup>Mid data center demand. Expected loss-of-load events per "
-                       f"year across weather years 2019-2023; {share:.0%} of the mid-case risk "
+                       f"year across weather years {wy}; {share:.0%} of the mid-case risk "
                        f"is in winter storms</sup>", "x": 0.01},
         yaxis={"type": "log", "title": "Loss-of-load events per year (log scale)",
                "gridcolor": "#e5e7eb", "tickvals": [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20],

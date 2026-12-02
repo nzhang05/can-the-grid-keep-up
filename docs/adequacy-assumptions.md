@@ -1,6 +1,6 @@
 # Hourly adequacy (v3)
 
-Status: **proposed 2026-11-27**, for review. Values live in
+Status: **decided 2026-12-02**. Values live in
 [`config/assumptions.yaml`](../config/assumptions.yaml) under `adequacy`; every assumption is
 in the [register](assumptions.md) (section H). Values computed from data are recomputed by
 `uv run gridkeepup derive` ([derived-values.md](derived-values.md)). Run
@@ -20,22 +20,22 @@ Texas's standard is **0.1**: one event in ten years.
 
 | Demand | Supply | 2026 | 2027 | 2028 | 2029 | 2030 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Mid | Mid | 0.18 | 0.39 | 0.24 | 0.52 | **0.81** |
-| Mid | Low | 0.21 | 0.74 | 0.74 | 1.31 | 3.14 |
-| Mid | High | 0.18 | 0.32 | 0.16 | 0.26 | 0.49 |
-| Low | Mid | 0.18 | 0.22 | 0.09 | 0.11 | 0.13 |
-| High | Mid | 0.19 | 0.65 | 0.99 | 3.75 | 18.15 |
+| Mid | Mid | 0.15 | 0.29 | 0.20 | 0.41 | **0.62** |
+| Mid | Low | 0.17 | 0.54 | 0.55 | 0.97 | 2.97 |
+| Mid | High | 0.15 | 0.25 | 0.14 | 0.22 | 0.39 |
+| Low | Mid | 0.15 | 0.18 | 0.09 | 0.11 | 0.13 |
+| High | Mid | 0.16 | 0.48 | 0.73 | 3.43 | 20.88 |
 
 Round-the-clock load the grid could add (+) or would have to shed in risky hours (-) to meet
 the standard, GW:
 
 | Demand | Supply | 2026 | 2027 | 2028 | 2029 | 2030 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Mid | Mid | -2.1 | -3.9 | -2.7 | -6.4 | -10.3 |
-| Mid | Low | -2.3 | -5.6 | -5.4 | -8.2 | -12.7 |
-| Mid | High | -1.9 | -3.5 | -1.7 | -4.6 | -7.2 |
-| Low | Mid | -1.9 | -2.5 | +0.2 | -0.7 | -1.9 |
-| High | Mid | -2.1 | -5.2 | -6.8 | -14.6 | -23.8 |
+| Mid | Mid | -1.7 | -3.5 | -2.5 | -6.2 | -10.3 |
+| Mid | Low | -2.1 | -5.4 | -5.2 | -8.0 | -12.5 |
+| Mid | High | -1.7 | -3.1 | -1.5 | -4.5 | -7.2 |
+| Low | Mid | -1.7 | -2.3 | +0.6 | -0.7 | -1.7 |
+| High | Mid | -1.7 | -5.0 | -6.6 | -14.6 | -23.8 |
 
 What it says:
 
@@ -44,9 +44,9 @@ What it says:
 - **Why it widens: new gas can't arrive in time.** Gas projects not yet committed cannot come
   online before 2032 (turbine backlog, see supply-assumptions.md), while data centers and other
   load keep growing. Batteries (1.7 hours) cover short peaks but not long tight evenings.
-- **Winter is most of the risk until 2029** (83-90% in December-February: Elliott-like and
-  Uri-like storms); by 2030 summer evenings carry over a third (winter 63%).
-- **A Uri-like week** would leave about 250 GWh unserved in 2026 and about 840 GWh by 2030 in
+- **Winter is most of the risk until 2029** (84-90% in December-February: Elliott-like and
+  Uri-like storms); by 2030 summer evenings carry over a third (winter 64%).
+- **A Uri-like week** would leave about 240 GWh unserved in 2026 and about 820 GWh by 2030 in
   the mid case (weighted at a 2% chance a year).
 - **Even high supply misses the standard** after 2027, and high demand reaches 24 GW short by 2030.
 - ERCOT's own trial reliability assessment for 2026 also found the standard is not met: its
@@ -56,7 +56,7 @@ What it says:
 
 ## How it works
 
-For each year, scenario pair and weather year (2019-2023), hour by hour:
+For each year, scenario pair and weather year (2019-2025), hour by hour:
 
 1. **Load** = that hour's real ERCOT load (EIA-930), scaled to the 2026 level (+2.9% a year,
    ERCOT's peak growth 2019-2026), grown at 1.2 / 2.2 / 3.2% a year to the future year, plus
@@ -64,7 +64,7 @@ For each year, scenario pair and weather year (2019-2023), hour by hour:
 2. **Wind and solar** = that hour's real output per MW installed at the time, times v2's
    capacity for the year. Hydro as it was.
 3. **Firm extras**: private use networks at ERCOT's net export (3.2 GW summer, 4.3 GW winter)
-   and 5.6 GW of calibrated unmodeled resources (below).
+   and 5.75 GW of calibrated unmodeled resources (below).
 4. **Batteries** shave the tightest hours of the next day with the energy on hand and recharge
    when thermal plants can cover it safely.
 5. **Thermal plants** (gas, coal, nuclear) fail at random at their forced outage rates; a
@@ -75,17 +75,19 @@ For each year, scenario pair and weather year (2019-2023), hour by hour:
 
 ## Calibration: the model first saw far too much risk
 
-Run on 2019-2023 as they actually happened (each year's real load and fleet), the uncalibrated
-model expected **74 emergency days**. ERCOT declared **3** (EEA1 twice in August 2019, EEA2 on
-6 September 2023), with no rotating outages outside Uri. The model misses resources that show
-up in tight hours: imports over DC ties, emergency demand response and load resources,
-conservation appeals, and plants that fail less at peak than their annual averages.
+Run on 2019-2025 as they actually happened (each year's real load and fleet), the uncalibrated
+model expected **87 emergency days**. ERCOT declared **3** (EEA1 twice in August 2019, EEA2 on
+6 September 2023; none in 2024 or 2025), with no rotating outages outside Uri. The model misses
+resources that show up in tight hours: imports over DC ties, emergency demand response and load
+resources, conservation appeals, and plants that fail less at peak than their annual averages.
 
-Rather than guess each one, the model adds one block of firm supply, **5.6 GW**, fitted so its
-expected emergency days in 2019-2023 equal 3. Model days by year with it: 2019 0.68, 2020 0.31,
-2021 0.02, 2022 0.37, 2023 1.61, so it also puts the risk in the right years (2023 and 2019).
-It is held constant to 2030. This is the single most important number in v3: without it every
-year fails badly; with more of it, every year passes.
+Rather than guess each one, the model adds one block of firm supply, **5.75 GW**, fitted so its
+expected emergency days in 2019-2025 equal 3 (reserve threshold 2,300 MW to 2023, 2,500 MW from
+2024). Model days by year with it: 2019 0.58, 2020 0.26, 2021 0.01, 2022 0.33, 2023 1.42,
+2024 0.26, 2025 0.02, so it also puts the risk in the right years (2023 and 2019). With five
+years it was 5.6 GW, so adding 2024-2025 barely moved it. It is held constant to 2030. Plus or
+minus 1 GW moves mid-case 2030 risk by about plus or minus 0.2 events a year; no reasonable
+value brings the mid case under the standard.
 
 ## Key inputs
 
@@ -106,5 +108,4 @@ year fails badly; with more of it, every year passes.
 - PUCT's duration and magnitude criteria (only frequency is tested).
 - Data centers that can curtail (SB 6 lets ERCOT curtail new large loads in emergencies),
   on-site generation, and other flexibility: **v4**.
-- Weather years 2024 and 2025 (they need 2025 demand data; 2024 includes Winter Storm Heather).
-- Only five weather years: rare heat and cold beyond them is represented only by the Uri week.
+- Only seven weather years: rare heat and cold beyond them is represented only by the Uri week.

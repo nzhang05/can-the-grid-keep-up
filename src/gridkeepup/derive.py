@@ -145,7 +145,8 @@ def adequacy_values() -> list[Derived]:
         "adequacy.unmodeled_resources_mw", float(c["unmodeled_mw"]),
         f"ERCOT emergency days {min(c['years'])}-{max(c['years'])} outside Uri: "
         f"{c['target_days']} (model without it: {c['model_days_uncalibrated']})",
-        "MW of extra firm supply so the model's expected days with reserves under 2,300 MW "
+        "MW of extra firm supply so the model's expected days with reserves under the EEA1 "
+        "threshold (2,300 MW; 2,500 MW from 2024) "
         "equal history (bisection, rounded to 50 MW); model days by year: "
         + ", ".join(f"{y} {v}" for y, v in c["model_days_by_year"].items()),
         "EIA-930, EIA-860M; ERCOT EEA history (docs/adequacy-assumptions.md)"))

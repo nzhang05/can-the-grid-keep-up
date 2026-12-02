@@ -198,11 +198,15 @@ adequacy:                 # v3 (proposed 2026-11-27): hourly test, docs/adequacy
     # scenario also starts from Elliott outages. Extra = thermal_out_mw - expected normal outage.
   # Resources the model does not see (DC tie imports, emergency demand response and load
   # resources, conservation, lower outages at peak than the annual average). Calibrated: the
-  # MW that makes the model reproduce ERCOT's emergency record 2019-2023 (outside Uri): 3 days
-  # with an Energy Emergency Alert (EEA1 twice in Aug 2019, EEA2 on 6 Sep 2023), EEA1 then
-  # declared when reserves fell below 2,300 MW. Recomputed by `gridkeepup derive`.
-  unmodeled_resources_mw: 5600
-  calibration: {years: [2019, 2020, 2021, 2022, 2023], eea_days: 3, eea_reserve_mw: 2300}
+  # MW that makes the model reproduce ERCOT's emergency record 2019-2025 (outside Uri): 3 days
+  # with an Energy Emergency Alert (EEA1 twice in Aug 2019, EEA2 on 6 Sep 2023; none in 2024
+  # or 2025). EEA1 is declared when reserves fall below 2,300 MW (2,500 MW from 2024).
+  # Recomputed by `gridkeepup derive`.
+  unmodeled_resources_mw: 5750
+  calibration:
+    years: [2019, 2020, 2021, 2022, 2023, 2024, 2025]
+    eea_days: 3
+    eea_reserve_mw: {"2019": 2300, "2024": 2500}    # threshold in force from that year
   rare_events:              # weighted by their annual chance instead of 1 in N weather years
     uri: {start: "2021-02-14 06:00", end: "2021-02-20 06:00", annual_probability: 0.02}
     # Texas state climatologist: about a 1 in 50 chance each winter of a Uri-like storm

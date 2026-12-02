@@ -8,7 +8,7 @@ For each future year, demand scenario, supply scenario and historical weather ye
   (EIA-930 / EIA-860M) x the future year's capacity (v2).
 * **Firm extras**: private use networks at ERCOT's net export, plus a calibrated block of
   resources the model does not see (imports, emergency demand response, ...), fitted so the
-  model reproduces ERCOT's 2019-2023 emergency record.
+  model reproduces ERCOT's 2019-2025 emergency record.
 * **Batteries** shave the highest requirement hours each day and recharge when thermal
   plants can safely cover it.
 * **Thermal plants** (gas, coal, nuclear, other) fail independently at their forced outage
@@ -130,7 +130,9 @@ def _capacity_history(op: pd.DataFrame, ret: pd.DataFrame, technologies: set[str
 def weather_profiles() -> pd.DataFrame:
     """Hourly profiles by local time: load_mw, wind_cf, solar_cf, hydro_mw, weather_year.
 
-    Only local calendar years with complete load and generation are kept. Capacity factors are
+    Only local calendar years with complete load and generation are kept (up to 6 hours may be
+    absent: the last local hours of the newest year sit in the next UTC year's file); a whole
+    missing day of wind, solar or hydro output takes the previous day's. Capacity factors are
     output / EIA-860M net summer MW installed that month, the same measure v2 projects, so
     values slightly above 1 are kept (ERCOT solar output exceeds EIA-listed MW at times).
     """
@@ -140,6 +142,9 @@ def weather_profiles() -> pd.DataFrame:
     df = pd.DataFrame({"load_mw": d["demand_mw"]}).join(
         g[["WND", "SUN", "WAT"]].rename(columns={"WND": "wind_mw", "SUN": "solar_mw",
                                                  "WAT": "hydro_mw"}), how="inner")
+    for col in ("wind_mw", "solar_mw", "hydro_mw"):      # whole missing days (5 Dec 2025):
+        for _ in range(3):                               # the previous day's same hours
+            df[col] = df[col].fillna(df[col].shift(24))
     if a.uri_rebuild:
         df["load_mw"] = rebuild_uri(df["load_mw"])
     df.index = df.index.tz_convert(TZ)
@@ -147,7 +152,7 @@ def weather_profiles() -> pd.DataFrame:
     counts = df.groupby("weather_year")["load_mw"].count()
     full = {y: 8784 if pd.Timestamp(f"{y}-12-31").dayofyear == 366 else 8760
             for y in counts.index}
-    keep = [y for y, n in counts.items() if n >= full[y] - 2 and
+    keep = [y for y, n in counts.items() if n >= full[y] - 6 and
             df.loc[df["weather_year"] == y, ["load_mw", "wind_mw", "solar_mw"]].notna().all().all()]
     df = df[df["weather_year"].isin(keep)].copy()
 
@@ -596,14 +601,22 @@ def calibrate(a: AdequacyAssumptions | None = None, tol_mw: float = 50.0) -> dic
     """Unmodeled MW that makes expected emergency days over the calibration years match history.
 
     Emergency day = a day when available supply falls below load + the EEA reserve threshold of
-    the time (2,300 MW). Uri week excluded (rare event). Returns the fitted MW and the check.
+    the time (2,300 MW, 2,500 MW from 2024). Uri week excluded (rare event). Returns the fitted
+    MW and the check.
     """
     a = a or AdequacyAssumptions.from_config()
     c = a.calibration
     years = [y for y in c["years"] if y in set(weather_profiles()["weather_year"])]
 
+    def reserve(year: int) -> float:
+        r = c["eea_reserve_mw"]
+        if not isinstance(r, dict):
+            return float(r)
+        start = max(int(k) for k in r if int(k) <= year)
+        return float({int(k): v for k, v in r.items()}[start])
+
     def days(u: float) -> float:
-        return sum(backtest(y, a, float(c["eea_reserve_mw"]), u)["lole"] for y in years)
+        return sum(backtest(y, a, reserve(y), u)["lole"] for y in years)
 
     lo, hi = 0.0, 20000.0
     while hi - lo > tol_mw:
@@ -613,8 +626,7 @@ def calibrate(a: AdequacyAssumptions | None = None, tol_mw: float = 50.0) -> dic
         else:
             hi = mid
     fitted = round(hi / 50) * 50
-    by_year = {y: round(backtest(y, a, float(c["eea_reserve_mw"]), fitted)["lole"], 2)
-               for y in years}
+    by_year = {y: round(backtest(y, a, reserve(y), fitted)["lole"], 2) for y in years}
     return {"unmodeled_mw": fitted, "years": years, "target_days": c["eea_days"],
             "model_days_by_year": by_year, "model_days_uncalibrated": round(days(0.0), 1)}
 

@@ -17,7 +17,7 @@ rerun. Values computed from data (marked **Derived**) are recomputed from the ra
 [derived-values.md](derived-values.md); a test fails if the config and the data disagree. A test (`tests/test_assumptions_documented.py`) fails if a config assumption is not
 listed in this file.
 
-Last reviewed: 2026-11-27 (v1 and v2 decided; v3 proposed).
+Last reviewed: 2026-12-02 (v1 and v2 decided; v3 proposed).
 
 ## A. Scope
 
@@ -122,8 +122,9 @@ Rationale and evidence: [supply-assumptions.md](supply-assumptions.md). Decided 
 | F21 | Thin curve samples | Battery `signed` curve rests on 0.7 GW or less from year 4 (0.08 GW by year 12); battery `queue` curve on under 2 GW from year 6; solar `signed` on under 2 GW from year 10 | The ERCOT battery boom is recent; values are carried forward rather than dropped. Most battery capacity in the queue signed in 2024-2026, so years 0-5 of the curve matter most | derived-values.md | Accepted (measured) |
 | F22 | Timing backtest | Replaying F19-F20 on ERCOT's queue at end-2019, 2020 and 2021 (curves rebuilt from data to that year, mid odds, no tax factor) predicted 17.2 / 18.7 / 21.8 GW over the next 4 years; actual 23.2 / 33.1 / 35.2 GW (actual / model 1.35-1.77) | The method runs low on history (partly because projects already under construction are counted as signed in the replay). The high 2028-2030 additions come from the queue's size, not the method | `derive.backtest`; derived-values.md | Measured |
 | F23 | Tax-credit cliff | `tax_credit_factor`: queue Solar and Wind at stages signed and study get odds x 0 / 0.5 / 1 (low / mid / high). Storage, gas and projects under construction unaffected | Federal wind and solar credits end for projects starting construction after 4 Jul 2026 and in service after 2027 (OBBBA, 2025). History has no such break, and ERCOT's report does not show tax-purpose construction starts. Judgment bracket (none / half / all proceed), not derived. Mid 2030 effect: -21.5 GW | config `supply.ercot_gis.tax_credit_factor` | Decided (judgment) |
-| F24 | No build-rate limit | The model does not cap how much ERCOT can connect or developers can build in a year. Mid additions are 27-29 GW/yr in 2028-2030 vs a record 15.3 GW (2025); low is 13-17 GW/yr | No clean source for such a limit. Mid batteries (55 GW by 2029) sit at the top of Modo Energy's 40-55 GW outlook. Largest open uncertainty in supply | supply-assumptions.md | Accepted (stated) |
+| F24 | No build-rate limit | The model does not cap how much ERCOT can connect or developers can build in a year. Mid additions are 21-27 GW/yr in 2028-2030 vs a record 15.3 GW (2025); low is 9-16 GW/yr | No clean source for such a limit. Mid batteries (55 GW by 2029) sit at the top of Modo Energy's 40-55 GW outlook. Largest open uncertainty in supply | supply-assumptions.md | Accepted (stated) |
 
+| F26 | Gas turbine backlog | `earliest_online`: Gas at stages study (ERCOT queue), P and L (EIA-860M) online no earlier than 2032 | Brattle / Sargent & Lundy 2026 ERCOT CONE study (Oct 2026): 246 GW turbine backlog vs ~60 GW/yr production; plants reserving turbines today come online 2032 or later; 50 months from investment decision + ~15 months before. Signed projects keep curve timing (some hold turbines). Mid gas 2030: 75.0 -> 67.9 GW | config `supply.earliest_online` | Decided |
 | F25 | EIA-860M solar below ERCOT's count | EIA-860M lists 33.9 GW of ERCOT solar (Oct 2026, net summer); ERCOT reports 38.6 GW utility-scale solar installed as of March 2026, and a 34.5 GW output record in May 2026 | Today's solar in v2 is likely understated by ~5 GW. v3 is unaffected: its solar capacity factors are measured against the same EIA MW (F/H5) | supply-assumptions.md | Open |
 
 ## H. Hourly adequacy (v3)

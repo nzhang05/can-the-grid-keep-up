@@ -19,16 +19,16 @@ Total installed capacity, net summer GW (expected values):
 | --- | --- | --- | --- |
 | Today (Oct 2026) | 176.5 | 176.5 | 176.5 |
 | 2026 (year end) | 185.0 | 188.9 | 189.2 |
-| 2027 | 188.8 | 198.7 | 204.2 |
-| 2028 | 205.2 | 225.8 | 242.4 |
-| 2029 | 222.0 | 254.5 | 292.8 |
-| 2030 | 234.8 | 279.8 | 337.3 |
+| 2027 | 188.8 | 198.7 | 204.1 |
+| 2028 | 204.8 | 225.1 | 241.6 |
+| 2029 | 219.5 | 251.7 | 289.7 |
+| 2030 | 228.3 | 272.7 | 329.4 |
 
 Mid case by fuel, GW (year end):
 
 | Fuel | 2026 | 2028 | 2030 |
 | --- | --- | --- | --- |
-| Gas | 62.2 | 67.3 | 75.0 |
+| Gas | 62.2 | 66.6 | 67.9 |
 | Wind | 41.7 | 45.5 | 50.0 |
 | Solar | 42.7 | 55.5 | 66.9 |
 | Batteries | 22.0 | 37.8 | 68.0 |
@@ -39,8 +39,8 @@ The 2026 jump is the 9.4 GW already built and awaiting commercial operation.
 
 ### How plausible is this?
 
-Mid-case additions are 27-29 GW a year in 2028-2030, against ERCOT's record of 15.3 GW
-(2025); the low case (13-17 GW a year) is close to the record pace. Three checks:
+Mid-case additions are 21-27 GW a year in 2028-2030, against ERCOT's record of 15.3 GW
+(2025); the low case (9-16 GW a year) is at or below the record pace. Three checks:
 
 - **The timing method is not what makes it high.** Replayed on ERCOT's queue as it stood at
   the end of 2019, 2020 and 2021, the same method predicted 17-22 GW over the next four years;
@@ -90,6 +90,18 @@ Share online within k years of signing (curve before rescaling):
 
 Thin sample: the battery curve from year 4 on rests on 0.7 GW of agreements or less (the
 battery boom is recent). Full table with sample sizes in [derived-values.md](derived-values.md).
+
+### Gas turbine backlog: no uncommitted gas before 2032
+
+Gas projects that have not committed to build cannot come online before 2032: ERCOT queue
+projects still in study, and EIA-860M projects at status P (planned) or L (approvals pending).
+ERCOT's 2026 cost-of-new-entry study (Brattle and Sargent & Lundy, Oct 2026) puts the turbine
+backlog at 246 GW against about 60 GW of yearly production, says plants reserving turbines today
+come online in 2032 or later, and puts construction at 50 months from investment decision plus
+about 15 months before it. Projects with a signed agreement keep the curve timing (some already
+hold turbines). Effect: mid-case gas in 2030 falls from 75.0 to 67.9 GW, and v3's mid-case
+expected outage events in 2030 rise from 0.15 to 0.81 a year.
+[Brattle, 2026 ERCOT CONE Study](https://www.brattle.com/wp-content/uploads/2026/11/2026-ERCOT-CONE-Study.pdf)
 
 ### Tax-credit cliff for wind and solar
 
@@ -229,3 +241,4 @@ batteries 0.99.
 - [x] Queue timing: time-based completion curves from ERCOT history; study-only odds derived
   by fuel; queue switched on
 - [x] Tax-credit bracket for queue wind and solar not yet under construction (0 / 0.5 / 1)
+- [x] Gas not yet committed (queue study, EIA P / L) online no earlier than 2032 (turbine backlog)

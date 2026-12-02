@@ -108,6 +108,14 @@ supply:                   # v2: decided 2026-11-27 (rationale in docs/supply-ass
   # ERCOT's interconnection queue (GIS report) for new projects from first_year on; EIA-860M
   # planned projects are used up to the year before. Avoids double counting: the two lists
   # name projects differently and cannot be merged reliably.
+  # Earliest online year for projects that have not committed to build (supply-chain floor).
+  # Brattle / Sargent & Lundy 2026 ERCOT CONE study (Oct 2026): gas turbine backlog 246 GW vs
+  # ~60 GW/yr production; plants reserving turbines today come online 2032 or later; 50 months
+  # from investment decision to operation + ~15 months before it. Stages: ERCOT queue study
+  # (no interconnection agreement); EIA-860M P (planned, approvals not started) and L
+  # (approvals pending, not under construction).
+  earliest_online:
+    Gas: {stages: [study, P, L], year: 2032}
   ercot_gis:
     enabled: true
     first_year: 2028

@@ -21,6 +21,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+import numpy as np
 import pandas as pd
 
 from gridkeepup import config
@@ -78,6 +79,7 @@ class SupplyAssumptions:
     summer_ratio: dict[str, float]
     gis_timing: str = "curves"
     tax_credit: dict | None = None
+    earliest_online: dict | None = None
 
     @classmethod
     def from_config(cls, cfg: dict | None = None) -> SupplyAssumptions:
@@ -95,7 +97,16 @@ class SupplyAssumptions:
                     for k, d in g["stage_delay_years"].items()},
                    {k: float(v) for k, v in g["summer_ratio"].items()},
                    str(g.get("timing", "curves")),
-                   g.get("tax_credit_factor"))
+                   g.get("tax_credit_factor"), s.get("earliest_online"))
+
+    def earliest(self, fuel: str, stage: str) -> int:
+        """Earliest online year for this fuel and stage (0 = no floor)."""
+        rule = (self.earliest_online or {}).get(fuel)
+        return int(rule["year"]) if rule and stage in rule["stages"] else 0
+
+    def floor_years(self, years: pd.Series, fuels: pd.Series, stages: pd.Series) -> pd.Series:
+        floors = [self.earliest(f, st) for f, st in zip(fuels, stages, strict=True)]
+        return pd.Series(np.maximum(years.to_numpy(dtype=float), floors), index=years.index)
 
     @property
     def years(self) -> list[int]:
@@ -177,8 +188,8 @@ def pipeline(inventory: dict[str, pd.DataFrame], gis: pd.DataFrame | None,
         "fuel": pl["fuel"],
         "mw": pl["mw"],
         "p": pl["status_code"].map({c: v[scenario] for c, v in a.probability.items()}),
-        "arrives": pl["online_year"] + pl["status_code"].map(
-            {c: v[scenario] for c, v in a.delay_years.items()}),
+        "arrives": a.floor_years(pl["online_year"] + pl["status_code"].map(
+            {c: v[scenario] for c, v in a.delay_years.items()}), pl["fuel"], pl["status_code"]),
     })
     if not use_gis:
         return eia.reset_index(drop=True)
@@ -196,8 +207,9 @@ def pipeline(inventory: dict[str, pd.DataFrame], gis: pd.DataFrame | None,
         "mw": fixed["mw"],
         "p": [a.gis_p(st, f, scenario) for st, f in zip(fixed["stage"], fixed["fuel"],
                                                           strict=True)],
-        "arrives": fixed["cod_year"] + fixed["stage"].map(
+        "arrives": a.floor_years(fixed["cod_year"] + fixed["stage"].map(
             {k: v[scenario] for k, v in a.gis_delay_years.items()}).astype(float),
+            fixed["fuel"], fixed["stage"]),
     })]
     if timed.any():
         parts.append(_curve_timed(g[timed], a, scenario, curves))
@@ -219,7 +231,8 @@ def _curve_timed(g: pd.DataFrame, a: SupplyAssumptions, scenario: str,
         level = a.gis_p(r.stage, r.fuel, scenario)
         prev = 0.0
         for year in range(a.snapshot_year + 1, a.end_year + 1):
-            p = online_by(curve, age, year - a.snapshot_year, level) if year >= r.cod_year else 0.0
+            first = max(r.cod_year, a.earliest(r.fuel, r.stage))
+            p = online_by(curve, age, year - a.snapshot_year, level) if year >= first else 0.0
             if p > prev:
                 rows.append({"source": "ERCOT GIS", "stage": r.stage, "fuel": r.fuel,
                              "mw": r.mw, "p": p - prev, "arrives": year})

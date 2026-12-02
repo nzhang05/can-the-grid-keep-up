@@ -52,7 +52,8 @@ st.caption(
     "2028, timed by how long ERCOT projects have historically taken to come online. Queue "
     "wind and solar not yet under construction are cut by 0 / 50 / 100% (high / mid / low) "
     "for the end of federal tax credits. The model does not cap yearly build rates: mid adds "
-    "27-29 GW a year in 2028-2030 vs ERCOT's record 15.3 GW (2025). Installed GW, not what "
+    "21-27 GW a year in 2028-2030 vs ERCOT's record 15.3 GW (2025). Gas not yet committed "
+    "can't come online before 2032 (turbine backlog). Installed GW, not what "
     "each fuel delivers at peak (v3). Assumptions: docs/supply-assumptions.md."
 )
 with st.expander("Capacity by scenario"):

@@ -119,3 +119,13 @@ def test_tax_credit_factor_only_hits_queue_wind_and_solar():
 def test_disabled_queue_uses_all_eia_planned():
     pipe = supply.pipeline(_inventory(), _gis(), _a(enabled=False), "mid")
     assert set(pipe["source"]) == {"EIA-860M"} and len(pipe) == 2
+
+
+def test_earliest_online_floor_keeps_uncommitted_gas_out_until_2032():
+    a = _a()
+    assert a.earliest("Gas", "study") == 2032 and a.earliest("Gas", "P") == 2032
+    assert a.earliest("Gas", "signed") == 0 and a.earliest("Solar", "study") == 0
+    pipe = supply.pipeline(_inventory(), _gis("study"), a, "mid", curves=_curves())
+    q = pipe[pipe["source"] == "ERCOT GIS"]
+    assert q[q["fuel"] == "Gas"].empty                  # 2032 is past the 2030 horizon
+    assert not q[q["fuel"] == "Nuclear"].empty          # other fuels unaffected

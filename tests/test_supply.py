@@ -38,7 +38,7 @@ def test_status_code_and_fuel_groups():
 
 
 def test_project_applies_probability_delay_and_retirement():
-    a = _assumptions()
+    a = _assumptions(earliest_online={})          # delay mechanics only; floor tested separately
     out = supply.project(_inventory(), a, gis=pd.DataFrame())
     mid = out[out["scenario"] == "mid"].pivot(index="year", columns="fuel", values="capacity_gw")
     p_u, p_p = a.probability["U"]["mid"], a.probability["P"]["mid"]
@@ -79,3 +79,9 @@ def test_config_probabilities_are_monotonic_by_stage():
     for scenario in ("low", "mid", "high"):
         vals = [p[s][scenario] for s in order]
         assert vals == sorted(vals), scenario
+
+
+def test_earliest_online_floor_holds_uncommitted_gas_past_the_horizon():
+    out = supply.project(_inventory(), _assumptions(), gis=pd.DataFrame())
+    mid = out[out["scenario"] == "mid"].pivot(index="year", columns="fuel", values="capacity_gw")
+    assert (mid["Gas"] == 1.0).all()               # the P-status gas unit waits until 2032

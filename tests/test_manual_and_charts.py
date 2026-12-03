@@ -14,7 +14,8 @@ def test_manual_inputs_have_sources_and_positive_values():
     assert manual.reference("record_peak_demand") > 50_000
 
 
-def test_v0_chart_title_reports_ratio_to_peak():
+def test_v0_chart_title_reports_ratio_to_peak(monkeypatch):
+    monkeypatch.setattr(charts, "load_peaks_snapshot", lambda: pd.DataFrame())
     queue = pd.DataFrame({
         "as_of": pd.to_datetime(["2025-01-01", "2026-01-01"]),
         "total_large_load_gw": [100.0, 400.0],

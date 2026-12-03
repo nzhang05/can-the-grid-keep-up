@@ -16,7 +16,7 @@ whether supply covers demand hour by hour, in normal and extreme weather.
 | v1 | Demand: low / mid / high data center GW by year to 2030, cross-checked against Epoch AI | done |
 | v2 | Supply: what gets built, by fuel, to 2030 (EIA-860M + ERCOT queue timed by completion history) | done |
 | v3 | Hourly adequacy: expected rotating-outage events and headroom, every hour of seven weather years | done |
-| v4 | Flexibility analysis and dashboard launch | planned |
+| v4 | Flexibility analysis and dashboard launch | done (dashboard ready to deploy) |
 
 ## Quick start
 
@@ -40,6 +40,10 @@ uv run --with kaleido gridkeepup chart story   # the six story charts, HTML + PN
 uv run streamlit run app/streamlit_app.py
 ```
 
+The dashboard reads only the committed results in `data/derived/`, so it runs without the raw
+data or an EIA key. To publish it: on Streamlit Community Cloud, create an app from this repo
+with `app/streamlit_app.py` as the main file (`requirements.txt` installs the package).
+
 Get an EIA API key (free, instant) at <https://www.eia.gov/opendata/register.php>.
 Your `.env` file is git-ignored, so the key never leaves your machine.
 
@@ -52,7 +56,9 @@ Your `.env` file is git-ignored, so the key never leaves your machine.
 | 3 | A day on the 2030 grid | An Elliott-like cold day comes up short for 11 hours as batteries run out |
 | 4 | Evening ramp | What gas, coal, nuclear and batteries must pick up each summer evening grows from 40 to 59 GW |
 | 5 | Risk calendar | 96% of expected unserved energy is in winter storms, the rest on late-summer nights |
-| 6 | The gap | 2-3 GW short of Texas's reliability standard through 2028, about 10 GW by 2030 |
+| 6 | The gap | 2-3 GW short of Texas's reliability standard through 2028, about 9 GW by 2030 |
+| 7 | Flexible data centers | Pausing 0.5% of the year wipes out ordinary-weather risk; a Uri-like storm alone uses up the standard |
+| 8 | Firm gap with flexibility | Pausing up to 1% (about 30 hours a year) turns a 9 GW shortfall in 2030 into a surplus |
 
 All six are drawn from `data/derived/` (committed), so they need no raw data: `src/gridkeepup/charts.py`
 (`STORY_CHARTS`), shown on the dashboard.

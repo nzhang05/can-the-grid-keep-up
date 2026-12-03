@@ -35,6 +35,14 @@ def annual_peaks(demand: pd.DataFrame) -> pd.DataFrame:
     })
 
 
+def load_peaks_snapshot() -> pd.DataFrame:
+    from gridkeepup.paths import DERIVED_DIR
+    path = DERIVED_DIR / "annual_peaks.csv"
+    if not path.exists():
+        return pd.DataFrame(columns=["year", "peak_gw", "peak_hour"])
+    return pd.read_csv(path)
+
+
 def v0_queue_vs_peak(queue: pd.DataFrame | None = None,
                      record_peak_mw: float | None = None,
                      demand: pd.DataFrame | None = None) -> go.Figure:
@@ -58,7 +66,7 @@ def v0_queue_vs_peak(queue: pd.DataFrame | None = None,
         line={"color": QUEUE_COLOR, "width": 3}, marker={"size": 8},
         hovertemplate="%{x|%b %Y}: %{y:,.0f} GW<extra></extra>",
     ))
-    peaks = annual_peaks(demand)
+    peaks = annual_peaks(demand) if not demand.empty else load_peaks_snapshot()
     if not peaks.empty:
         fig.add_trace(go.Scatter(
             x=pd.to_datetime(peaks["year"].astype(str) + "-07-01"), y=peaks["peak_gw"],
@@ -143,7 +151,7 @@ def v2_supply_by_fuel(proj: pd.DataFrame | None = None) -> go.Figure:
     """Mid-scenario installed capacity by fuel (stacked), with low/high totals as markers."""
     from gridkeepup import supply
 
-    proj = supply.project() if proj is None else proj
+    proj = supply.project_or_snapshot() if proj is None else proj
     mid = proj[proj["scenario"] == "mid"].pivot(index="year", columns="fuel",
                                                 values="capacity_gw")
     tot = supply.totals(proj)
@@ -275,7 +283,7 @@ def story_demand_funnel(proj: pd.DataFrame | None = None, year: int = 2030) -> g
 def story_supply_bridge(proj: pd.DataFrame | None = None, year: int = 2030) -> go.Figure:
     """Installed capacity today to ``year`` (mid), step by fuel."""
     from gridkeepup import supply
-    proj = supply.project() if proj is None else proj
+    proj = supply.project_or_snapshot() if proj is None else proj
     today = pd.Series(proj.attrs["today_by_fuel_gw"])
     end = proj[(proj["scenario"] == "mid") & (proj["year"] == year)]
     end = end.set_index("fuel")["capacity_gw"]
@@ -438,6 +446,84 @@ def story_evening_ramp(net: pd.DataFrame | None = None) -> go.Figure:
     return fig
 
 
+def _flex(by_year: pd.DataFrame | None) -> pd.DataFrame:
+    from gridkeepup import adequacy
+    return adequacy.load_results("flex_by_year") if by_year is None else by_year
+
+
+def _pct(rate: float) -> str:
+    return f"{rate * 100:g}%"
+
+
+def story_flex_risk(by_year: pd.DataFrame | None = None, rate: float | None = None) -> go.Figure:
+    """Expected events a year with and without flexible data centers: ordinary vs Uri-like."""
+    from gridkeepup import adequacy
+    b = _flex(by_year)
+    f = adequacy.FlexAssumptions.from_config()
+    rate = f.headline_rate if rate is None else rate
+    std = adequacy.AdequacyAssumptions.from_config().standard
+    fig = go.Figure()
+    for r, label, ordinary_color in ((0.0, "no flexibility", "#9ca3af"),
+                                     (rate, f"data centers pause up to {_pct(rate)}", ACCENT)):
+        d = b[(b["rate"].round(6) == round(r, 6))].sort_values("year")
+        years = d["year"].astype(str)
+        fig.add_trace(go.Bar(x=years, y=d["lole_ordinary"], name=f"Ordinary weather, {label}",
+                             offsetgroup=label, marker_color=ordinary_color,
+                             hovertemplate="%{x} ordinary weather: %{y:.2f}<extra></extra>"))
+        fig.add_trace(go.Bar(x=years, y=d["lole_rare"], base=d["lole_ordinary"],
+                             name="Uri-like storm (2% a year)", offsetgroup=label,
+                             showlegend=r == 0.0,
+                             marker_color="#1f2937", marker_pattern_shape="/",
+                             marker_pattern_fgcolor="white",
+                             hovertemplate="%{x} Uri-like storm: %{y:.2f}<extra></extra>"))
+    fig.add_hline(y=std, line={"color": SHORT, "dash": "dash", "width": 1.5})
+    fig.add_annotation(x=1.0, xref="paper", y=std, xanchor="left", showarrow=False,
+                       text=f" Standard<br> {std}", font={"color": SHORT, "size": 12})
+    flex = b[b["rate"].round(6) == round(rate, 6)]
+    rare = flex["lole_rare"]
+    _story_layout(
+        fig, "Flexible data centers wipe out ordinary-weather risk; a Uri-like storm alone "
+             "uses up the standard",
+        f"Expected rotating-outage events a year, mid case; the Uri-like storm alone is "
+        f"{rare.min():.2f}-{rare.max():.2f} events a year",
+        barmode="overlay", bargap=0.35)
+    fig.update_layout(showlegend=True,
+                      legend={"orientation": "h", "y": -0.16, "font": {"size": 12}})
+    fig.update_yaxes(title="Expected events a year", gridcolor=GRID, showgrid=True)
+    fig.update_layout(margin={"t": 95, "l": 70, "r": 90, "b": 50})
+    return fig
+
+
+def story_flex_gap(by_year: pd.DataFrame | None = None) -> go.Figure:
+    """Firm capacity still missing by year, for each curtailment level."""
+    b = _flex(by_year)
+    rates = sorted(b["rate"].unique())
+    shades = ["#9ca3af", "#bfdbfe", "#60a5fa", ACCENT, "#1e3a8a"]
+    fig = go.Figure()
+    for i, r in enumerate(rates):
+        d = b[b["rate"] == r].sort_values("year")
+        hours = d["curtailed_hours"].iloc[-1]
+        label = ("No flexibility" if r == 0
+                 else f"Pause up to {_pct(r)} (~{hours:.0f} h in {int(d['year'].iloc[-1])})")
+        fig.add_trace(go.Bar(x=d["year"].astype(str), y=d["headroom_gw"], name=label,
+                             marker_color=shades[min(i, len(shades) - 1)],
+                             hovertemplate=f"{label}, %{{x}}: %{{y:+.1f}} GW<extra></extra>"))
+    fig.add_hline(y=0, line={"color": "#111827", "width": 1})
+    last = b[b["year"] == b["year"].max()]
+    best = last.sort_values("rate").iloc[-1]
+    none = last[last["rate"] == 0].iloc[0]
+    _story_layout(
+        fig, f"Pausing data centers {_pct(best['rate'])} of the year turns a "
+             f"{-none['headroom_gw']:.0f} GW shortfall into a surplus by {int(best['year'])}",
+        "Firm capacity missing (-) or to spare (+) against Texas's standard, mid case, by share "
+        "of new data center energy that may be curtailed", barmode="group", bargap=0.25)
+    fig.update_layout(showlegend=True,
+                      legend={"orientation": "h", "y": -0.16, "font": {"size": 12}})
+    fig.update_yaxes(title="GW (negative = short)", gridcolor=GRID, showgrid=True,
+                     zeroline=False)
+    return fig
+
+
 STORY_CHARTS = {
     "story_1_demand_funnel": story_demand_funnel,
     "story_2_supply_bridge": story_supply_bridge,
@@ -445,4 +531,6 @@ STORY_CHARTS = {
     "story_4_evening_ramp": story_evening_ramp,
     "story_5_risk_calendar": story_risk_calendar,
     "story_6_gap": story_gap,
+    "story_7_flex_risk": story_flex_risk,
+    "story_8_flex_gap": story_flex_gap,
 }

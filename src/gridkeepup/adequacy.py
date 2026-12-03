@@ -399,8 +399,34 @@ def hourly_need(prof: pd.DataFrame, x: Inputs, a: AdequacyAssumptions,
                          "winter": winter}, index=prof.index)
 
 
+def curtail(after: np.ndarray, safe: np.ndarray, flex_mw: float, budget_mwh: float) -> np.ndarray:
+    """Flexible load cut (MW) per hour: the riskiest hours first, within an energy budget.
+
+    In each hour flexible load can come off down to the level thermal plants cover with high
+    confidence (``safe``), at most ``flex_mw``. Hours are taken in order of how far need
+    exceeds that level (perfect foresight within the year) until ``budget_mwh`` is used.
+    """
+    cut = np.minimum(np.maximum(after - safe, 0.0), max(flex_mw, 0.0))
+    if budget_mwh <= 0 or not cut.any():
+        return np.zeros_like(after)
+    order = np.argsort(-(after - safe))
+    take = np.zeros_like(after)
+    left = budget_mwh
+    for i in order:
+        if cut[i] <= 0 or left <= 0:
+            break
+        take[i] = min(cut[i], left)
+        left -= take[i]
+    return take
+
+
 def run_weather_year(prof: pd.DataFrame, x: Inputs, a: AdequacyAssumptions,
-                     extra_load_mw: float = 0.0, detail: bool = False):
+                     extra_load_mw: float = 0.0, detail: bool = False,
+                     flex_rate: float = 0.0, flexible_share: float = 1.0,
+                     extra_flexible: bool = False):
+    """One weather year. ``flex_rate`` > 0: new data center load (and the extra load, if
+    ``extra_flexible``) can pause in risky hours, up to that share of its energy at full uptime
+    (see ``curtail``)."""
     h = hourly_need(prof, x, a, extra_load_mw)
     need = h["need_mw"].to_numpy()
     winter = h["winter"].to_numpy()
@@ -408,6 +434,11 @@ def run_weather_year(prof: pd.DataFrame, x: Inputs, a: AdequacyAssumptions,
                     x.copt["summer"].quantile(a.safe_quantile))
     dis, chg = dispatch_storage(need, safe, x.storage_mw, x.storage_mwh, a.round_trip)
     after = need - dis + chg
+    flex_mw = flexible_share * max(x.datacenter_mw + (extra_load_mw if extra_flexible else 0.0),
+                                   0.0)
+    cut = curtail(after, safe, flex_mw, flex_rate * flex_mw * len(after)) if flex_rate > 0 \
+        else np.zeros_like(after)
+    after = after - cut
     lolp = np.zeros(len(after))
     eue = np.zeros(len(after))
     for season, mask in (("winter", winter), ("summer", ~winter)):
@@ -427,9 +458,12 @@ def run_weather_year(prof: pd.DataFrame, x: Inputs, a: AdequacyAssumptions,
     t = int(np.argmin(normal))
     summary |= {"worst_lolp": float(lolp[~rare_mask].max()) if (~rare_mask).any() else 0.0,
                 "tightest_hour": idx[t], "tightest_margin_mw": float(margin[t]),
-                "tightest_load_mw": float(h["load_mw"].iloc[t])}
+                "tightest_load_mw": float(h["load_mw"].iloc[t]),
+                "curtailed_mwh": float(cut.sum()), "curtailed_hours": int((cut > 0).sum()),
+                "flexible_mw": float(flex_mw if flex_rate > 0 else 0.0)}
     if detail:
-        h = h.assign(discharge_mw=dis, charge_mw=chg, lolp=lolp, eue_mw=eue, margin_mw=margin,
+        h = h.assign(discharge_mw=dis, charge_mw=chg, curtail_mw=cut, lolp=lolp, eue_mw=eue,
+                     margin_mw=margin,
                      rare=rare_mask)
         return summary, h
     return summary
@@ -503,11 +537,15 @@ def summarize(results: pd.DataFrame, a: AdequacyAssumptions | None = None) -> pd
 
 def headroom(year: int, demand_scenario: str = "mid", supply_scenario: str = "mid",
              a: AdequacyAssumptions | None = None, cache: dict | None = None,
-             lo: float = -40000.0, hi: float = 60000.0, tol_mw: float = 250.0) -> float:
+             lo: float = -40000.0, hi: float = 60000.0, tol_mw: float = 250.0,
+             flex_rate: float = 0.0, flexible_share: float = 1.0,
+             extra_flexible: bool = False) -> float:
     """Extra flat load (MW) that brings average LOLE to the reliability standard.
 
     Positive: room for that much more round-the-clock load (e.g. data centers). Negative: that
-    much load would have to come off in risky hours to meet the standard.
+    much load would have to come off in risky hours to meet the standard. With ``flex_rate``,
+    new data center load can pause in risky hours (``run_weather_year``); the extra load is firm
+    unless ``extra_flexible``, so a negative result is the firm capacity still missing.
     """
     a = a or AdequacyAssumptions.from_config()
     cache = {} if cache is None else cache
@@ -516,7 +554,9 @@ def headroom(year: int, demand_scenario: str = "mid", supply_scenario: str = "mi
     groups = [p for _, p in prof.groupby("weather_year")]
 
     def lole(extra: float) -> float:
-        rows = pd.DataFrame([run_weather_year(p, x, a, extra) for p in groups])
+        rows = pd.DataFrame([run_weather_year(p, x, a, extra, flex_rate=flex_rate,
+                                              flexible_share=flexible_share,
+                                              extra_flexible=extra_flexible) for p in groups])
         return float(expected(rows, a)["lole"])
 
     if lole(lo) > a.standard:
@@ -714,3 +754,88 @@ def load_results(name: str) -> pd.DataFrame:
     from gridkeepup.paths import DERIVED_DIR
     path = DERIVED_DIR / f"{name}.csv"
     return pd.read_csv(path) if path.exists() else pd.DataFrame()
+
+
+# ---------------------------------------------------------------- v4: flexibility
+
+
+@dataclass(frozen=True)
+class FlexAssumptions:
+    flexible_share: float
+    rates: tuple[float, ...]
+    headline_rate: float
+    curve_rates: tuple[float, ...]
+    peaker_cost_kw_year: float
+
+    @classmethod
+    def from_config(cls, cfg: dict | None = None) -> FlexAssumptions:
+        f = (cfg or config.assumptions())["flexibility"]
+        return cls(float(f["flexible_share"]), tuple(float(r) for r in f["curtailment_rates"]),
+                   float(f["headline_rate"]), tuple(float(r) for r in f["curve_rates"]),
+                   float(f["peaker_cost_kw_year"]))
+
+
+def flex_run(year: int, rate: float, demand_scenario: str = "mid", supply_scenario: str = "mid",
+             a: AdequacyAssumptions | None = None, f: FlexAssumptions | None = None,
+             cache: dict | None = None) -> dict:
+    """Mid-case data centers flexible at ``rate``: expected LOLE, curtailment, and headroom."""
+    a = a or AdequacyAssumptions.from_config()
+    f = f or FlexAssumptions.from_config()
+    cache = {} if cache is None else cache
+    prof = weather_profiles()
+    x = build_inputs(year, demand_scenario, supply_scenario, a, cache)
+    rows = pd.DataFrame([run_weather_year(p, x, a, flex_rate=rate,
+                                          flexible_share=f.flexible_share)
+                         for _, p in prof.groupby("weather_year")])
+    e = expected(rows, a)
+    room = headroom(year, demand_scenario, supply_scenario, a, cache, flex_rate=rate,
+                    flexible_share=f.flexible_share)
+    rare = {name: float(ev["annual_probability"]) * rows[f"rare_{name}_lole"].sum()
+            for name, ev in a.rare.items() if f"rare_{name}_lole" in rows}
+    return {"year": year, "demand": demand_scenario, "supply": supply_scenario, "rate": rate,
+            "hours_at_full_cut": rate * 8760, "lole": float(e["lole"]),
+            "lole_ordinary": float(rows["lole"].mean()), "lole_rare": sum(rare.values()),
+            "headroom_gw": room / 1000, "datacenter_gw": x.datacenter_mw / 1000,
+            "curtailed_mwh": float(rows["curtailed_mwh"].mean()),
+            "curtailed_hours": float(rows["curtailed_hours"].mean())}
+
+
+def flex_value(no_flex_headroom_gw: float, flex_headroom_gw: float, curtailed_mwh: float,
+               f: FlexAssumptions, peaker_efor: float) -> dict:
+    """What closing the same gap with gas peakers would cost, and the break-even $/MWh."""
+    closed = max(flex_headroom_gw - no_flex_headroom_gw, 0.0)
+    gap = max(-no_flex_headroom_gw, 0.0)
+    covered = min(closed, gap)
+    cost = covered * 1e6 * f.peaker_cost_kw_year / (1 - peaker_efor)      # $ a year
+    return {"gap_closed_gw": covered, "peaker_cost_musd": cost / 1e6,
+            "break_even_usd_mwh": cost / curtailed_mwh if curtailed_mwh > 0 else float("nan")}
+
+
+def write_flex_results(years=None) -> dict[str, pd.DataFrame]:
+    """v4 tables in data/derived/: flex by year x rate (mid), and the 2030 headroom curve."""
+    from gridkeepup.paths import DERIVED_DIR
+    a = AdequacyAssumptions.from_config()
+    f = FlexAssumptions.from_config()
+    cache: dict = {}
+    years = years or list(range(a.reference_year, config.assumptions()["horizon"]["end_year"] + 1))
+    rows = []
+    for y in years:
+        base = flex_run(y, 0.0, a=a, f=f, cache=cache)
+        rows.append(base | {"gap_closed_gw": 0.0, "peaker_cost_musd": 0.0,
+                            "break_even_usd_mwh": float("nan")})
+        for r in f.rates:
+            run_r = flex_run(y, r, a=a, f=f, cache=cache)
+            rows.append(run_r | flex_value(base["headroom_gw"], run_r["headroom_gw"],
+                                           run_r["curtailed_mwh"], f, a.efor["default"]))
+    by_year = pd.DataFrame(rows)
+    last = max(years)
+    curve = pd.DataFrame([
+        {"year": last, "supply": s, "rate": r, "hours_at_full_cut": r * 8760,
+         "headroom_gw": headroom(last, "mid", s, a, cache, flex_rate=r,
+                                 flexible_share=f.flexible_share) / 1000}
+        for s in ("low", "mid", "high") for r in f.curve_rates])
+    DERIVED_DIR.mkdir(parents=True, exist_ok=True)
+    out = {"flex_by_year": by_year, "flex_curve": curve}
+    for name, df in out.items():
+        df.round(4).to_csv(DERIVED_DIR / f"{name}.csv", index=False)
+    return out

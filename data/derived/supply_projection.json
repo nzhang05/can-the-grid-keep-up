@@ -1,0 +1,14 @@
+{
+ "operating_storage_hours": 1.71,
+ "today_by_fuel_gw": {
+  "Nuclear": 4.98,
+  "Coal": 13.667,
+  "Gas": 62.175,
+  "Wind": 40.777,
+  "Solar": 33.905,
+  "Storage": 19.357,
+  "Hydro": 0.548,
+  "Other": 1.053
+ },
+ "sources": "EIA-860M + ERCOT GIS"
+}

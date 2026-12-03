@@ -171,7 +171,43 @@ def cmd_adequacy(_: argparse.Namespace) -> int:
               "hours (-) to meet the standard, GW:")
         print(room.pivot_table(index=["demand", "supply"], columns="year",
                                values="headroom_gw").round(1).to_string())
+    cmd_snapshot(_)
     print("\nwrote data/derived/adequacy_*.csv")
+    return 0
+
+
+def cmd_snapshot(_: argparse.Namespace) -> int:
+    """Save everything the charts and dashboard need to data/derived/ (no raw data needed)."""
+    from gridkeepup import charts, supply
+    from gridkeepup.fetch import eia930
+    from gridkeepup.paths import DERIVED_DIR
+    supply.write_snapshot()
+    charts.annual_peaks(eia930.load("demand")).to_csv(DERIVED_DIR / "annual_peaks.csv",
+                                                      index=False)
+    print("wrote data/derived/supply_projection.* and annual_peaks.csv")
+    return 0
+
+
+def cmd_flex(_: argparse.Namespace) -> int:
+    import pandas as pd
+
+    from gridkeepup import adequacy
+    out = adequacy.write_flex_results()
+    b, c = out["flex_by_year"], out["flex_curve"]
+    with pd.option_context("display.width", 160):
+        print("Mid case with new data centers flexible (rate = share of their energy curtailed):")
+        print(b.pivot_table(index="rate", columns="year", values="lole").round(3).to_string())
+        print("\nFirm capacity still missing to meet the standard, GW (negative = short):")
+        print(b.pivot_table(index="rate", columns="year", values="headroom_gw").round(1)
+              .to_string())
+        print("\nPeaker cost avoided ($M a year) and break-even value of curtailed energy ($/MWh):")
+        cols = ["year", "rate", "gap_closed_gw", "peaker_cost_musd", "curtailed_mwh",
+                "break_even_usd_mwh"]
+        print(b[b.rate > 0][cols].round(1).to_string(index=False))
+        print(f"\n{int(c.year.iloc[0])} firm gap by curtailment rate and supply scenario, GW:")
+        print(c.pivot_table(index="rate", columns="supply", values="headroom_gw").round(1)
+              .to_string())
+    print("\nwrote data/derived/flex_*.csv")
     return 0
 
 
@@ -220,6 +256,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("supply").set_defaults(fn=cmd_supply)
     sub.add_parser("derive").set_defaults(fn=cmd_derive)
     sub.add_parser("adequacy").set_defaults(fn=cmd_adequacy)
+    sub.add_parser("flex").set_defaults(fn=cmd_flex)
+    sub.add_parser("snapshot").set_defaults(fn=cmd_snapshot)
     chart = sub.add_parser("chart")
     chart.add_argument("name", choices=["v0", "v1", "v2", "v3", "story"])
     chart.set_defaults(fn=cmd_chart)

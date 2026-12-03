@@ -126,3 +126,31 @@ def test_stressed_day_supply_and_shortfall_are_consistent():
     gap = (d["load_plus_reserve_gw"] + d["charging_gw"] - supply).clip(lower=0)
     assert (gap - d["shortfall_gw"]).abs().max() < 0.05
     assert len(d) == 24 and d["shortfall_gw"].max() > 0
+
+
+def test_curtail_takes_riskiest_hours_first_within_budget():
+    after = np.array([100.0, 130.0, 120.0, 90.0])
+    safe = np.full(4, 110.0)
+    cut = ad.curtail(after, safe, flex_mw=15.0, budget_mwh=20.0)
+    assert cut[1] == pytest.approx(15.0)             # riskiest hour: capped by flexible MW
+    assert cut[2] == pytest.approx(5.0)              # then the next, until the budget runs out
+    assert cut[0] == 0 and cut[3] == 0 and cut.sum() == pytest.approx(20.0)
+    assert ad.curtail(after, safe, 15.0, 0.0).sum() == 0
+
+
+def test_flex_value_prices_only_the_gap_actually_closed():
+    f = ad.FlexAssumptions.from_config()
+    v = ad.flex_value(-3.0, 1.0, 10_000.0, f, peaker_efor=0.1)    # closes 4 GW, gap was 3
+    assert v["gap_closed_gw"] == pytest.approx(3.0)
+    assert v["peaker_cost_musd"] == pytest.approx(3.0 * 1e6 * f.peaker_cost_kw_year / 0.9 / 1e6)
+    assert v["break_even_usd_mwh"] == pytest.approx(v["peaker_cost_musd"] * 1e6 / 10_000.0)
+
+
+def test_flex_results_cover_every_year_and_rate():
+    b = ad.load_results("flex_by_year")
+    if b.empty:
+        pytest.skip("run `gridkeepup flex` first")
+    f = ad.FlexAssumptions.from_config()
+    assert set(b["rate"].round(6)) == {0.0, *[round(r, 6) for r in f.rates]}
+    for _, g in b.groupby("year"):                     # more flexibility never adds risk
+        assert g.sort_values("rate")["lole"].is_monotonic_decreasing

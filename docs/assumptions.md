@@ -17,7 +17,7 @@ rerun. Values computed from data (marked **Derived**) are recomputed from the ra
 [derived-values.md](derived-values.md); a test fails if the config and the data disagree. A test (`tests/test_assumptions_documented.py`) fails if a config assumption is not
 listed in this file.
 
-Last reviewed: 2026-12-02 (v1, v2 and v3 decided).
+Last reviewed: 2026-12-03 (v1, v2 and v3 decided; v4 proposed).
 
 ## A. Scope
 
@@ -148,13 +148,28 @@ evidence: [adequacy-assumptions.md](adequacy-assumptions.md). Decided 2026-12-02
 | H9 | Thermal forced outage rates | `thermal_forced_outage_rate` by EIA technology: Natural Gas Fired Combined Cycle 5.7%, Conventional Steam Coal and Petroleum Coke 14.1%, Nuclear 3% (judgment), `default` 9.2% (everything else, incl. new gas); units fail independently | NERC 2026 State of Reliability (2025 data): CC 5.7%, coal 14.1%, all conventional 9.2%. No current NERC nuclear figure found; 5 GW, small effect | config `adequacy` | Decided |
 | H10 | Winter storm outages | `winter_storms`: extra thermal outage = `thermal_out_mw` - expected normal outages, during each storm window: `uri` 14,000 MW (Elliott's level), `elliott` 14,000, `heather` 7,000 | Thermal offline: Uri 31 GW, Elliott 14 GW, Heather 7 GW (CSIS citing GridStatus.io). Uri uses Elliott's level because plants winterized after 2021 (SB 3) and Elliott came after | config `adequacy` | Decided |
 | H11 | Rare events | `rare_events`: the Uri week counts at its `annual_probability` 0.02 instead of 1 in 7 weather years | Texas state climatologist: about a 1 in 50 chance each winter of a Uri-like storm | config `adequacy` | Decided |
-| H12 | Batteries | Start full; discharge only when need exceeds what thermal covers at the `charge_safe_quantile` (0.1%) level, shaving the highest excess in the next 24 hours with the energy on hand; recharge when that level covers need + charging; `storage_round_trip` 0.82; power and energy from v2 (planned at 1.7 h) | Simple foresight of one day, no market behaviour. 82% = EIA, US utility-scale batteries (2019) | `adequacy.dispatch_storage` | Decided |
+| H12 | Batteries | Start full; discharge only when need exceeds what thermal covers at the `charge_safe_quantile` (0.01%) level, shaving the highest excess in the next 24 hours with the energy on hand; recharge when that level covers need + charging; `storage_round_trip` 0.82; power and energy from v2 (planned at 1.7 h) | Simple foresight of one day, no market behaviour. 82% = EIA, US utility-scale batteries (2019) | `adequacy.dispatch_storage` | Decided |
 | H13 | Reserve | `reserve_mw` 1,500: a shortfall is when firm load + 1,500 MW exceeds supply | ERCOT sheds firm load (EEA3) to keep 1,500 MW of reserves; PUCT's standard counts a loss-of-load event the same way | config `adequacy` | Decided |
-| H14 | Unmodeled resources (calibration) | `unmodeled_resources_mw` 5,750: extra firm supply in every hour, fitted so the model's expected emergency days in 2019-2025 (outside Uri) equal ERCOT's 3 (`calibration`: `years`, `eea_days` 3, `eea_reserve_mw` 2,300 MW to 2023, 2,500 MW from 2024) | Without it the model sees 87 emergency days in 2019-2025 on the fleets of the time vs 3 declared (EEA1 twice in Aug 2019, EEA2 on 6 Sep 2023; none in 2024 or 2025, Texas RE). Stands for DC tie imports, emergency demand response and load resources, conservation, and lower outages at peak than annual averages. Held constant to 2030 | config `adequacy`; derived-values.md | Derived (calibrated), decided |
+| H14 | Unmodeled resources (calibration) | `unmodeled_resources_mw` 5,700: extra firm supply in every hour, fitted so the model's expected emergency days in 2019-2025 (outside Uri) equal ERCOT's 3 (`calibration`: `years`, `eea_days` 3, `eea_reserve_mw` 2,300 MW to 2023, 2,500 MW from 2024) | Without it the model sees 87 emergency days in 2019-2025 on the fleets of the time vs 3 declared (EEA1 twice in Aug 2019, EEA2 on 6 Sep 2023; none in 2024 or 2025, Texas RE). Stands for DC tie imports, emergency demand response and load resources, conservation, and lower outages at peak than annual averages. Held constant to 2030 | config `adequacy`; derived-values.md | Derived (calibrated), decided |
 | H15 | Metrics | LOLE = expected events per year, counted as days with a shortfall (sum of each day's highest hourly chance); LOLH = expected hours; EUE = expected unserved energy. Standard `reliability_standard` 0.1 LOLE (PUCT, 16 TAC 25.508). PUCT's duration and magnitude criteria are not tested | Daily counting is the usual approximation of events from hourly chances | config `adequacy` | Decided |
 | H16 | Headroom | Extra flat load (GW) that brings expected LOLE to 0.1 (bisection), positive = room, negative = load that must come off in risky hours | Turns a probability into GW of data centers | `adequacy.headroom` | Decided |
 | H17 | Grid limits | ERCOT treated as one node: no transmission limits, no gas supply curtailment beyond H10 | System-wide test; local constraints (e.g. Far West) are out of scope | this file | Accepted (stated) |
 | H18 | Settings | `copt_step_mw` 10 (outage table resolution) | Numerical; finer steps change results by under 1% | config `adequacy` | Convention |
+
+## I. Flexible data centers (v4)
+
+Method: the v3 model, with new data center load able to pause in the riskiest hours within a
+yearly budget. Rationale and evidence: [flexibility-assumptions.md](flexibility-assumptions.md).
+Proposed 2026-12-03.
+
+| ID | Assumption | Value | Rationale | Where | Status |
+| --- | --- | --- | --- | --- | --- |
+| I1 | Who is flexible | `flexible_share` 1.0 of new data center load (v1 load connected from 2026) | SB 6 (2025): loads of 75 MW+ interconnecting from 2026 must accept curtailment in firm load shed; voluntary program to ramp down or switch to backup generation | config `flexibility` | Proposed |
+| I2 | Curtailment budget | `curtailment_rates` 0.25%, 0.5%, 1% of the flexible load's yearly energy at full uptime; `headline_rate` 0.5%; `curve_rates` 0, 0.1%, 0.25%, 0.5%, 1%, 2% for the curve | The levels Duke's Nicholas Institute used ("Rethinking Load Growth", 2025) | config `flexibility` | Proposed |
+| I3 | Dispatch | After batteries, hours where need most exceeds the high-confidence thermal level (H12) are cut first, at most the flexible MW, until the budget is used; per weather year; perfect foresight within the year | Upper bound on how well curtailment is targeted; ERCOT forecasts tight days ahead | `adequacy.curtail` | Proposed |
+| I4 | Firm gap with flexibility | Headroom (H16) with data centers flexible and the extra load firm: negative = firm capacity still missing | Separates what flexibility does from what still needs plants | `adequacy.headroom` | Proposed |
+| I5 | Peaker benchmark | `peaker_cost_kw_year` $288 (2026$, frame CT, 2030 entry), grossed up by 1 / (1 - 9.2%) for outages (H9 default) | Brattle / Sargent & Lundy 2026 ERCOT CONE study | config `flexibility` | Proposed |
+| I6 | Value per MWh | Gap closed (capped at the gap) x peaker cost / expected curtailed energy | A ceiling on what flexibility is worth; data centers' own cost of pausing is not modelled | `adequacy.flex_value` | Proposed |
 
 ## G. Not yet decided
 

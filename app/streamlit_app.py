@@ -55,7 +55,7 @@ st.caption(
 )
 with st.expander("Capacity by fuel and scenario over time"):
     st.plotly_chart(charts.v2_supply_by_fuel(), width="stretch")
-    st.dataframe(supply.totals(supply.project()), width="stretch")
+    st.dataframe(supply.totals(supply.project_or_snapshot()), width="stretch")
 
 summary = adequacy.load_results("adequacy_summary")
 if summary.empty:
@@ -95,3 +95,26 @@ with st.expander("Expected outage events and headroom, every scenario"):
                    "hours (-) to reach 0.1 loss-of-load events a year.")
         st.dataframe(room.pivot_table(index=["demand", "supply"], columns="year",
                                       values="headroom_gw").round(1), width="stretch")
+
+flex = adequacy.load_results("flex_by_year")
+if not flex.empty:
+    st.header("5. What if data centers could pause?")
+    st.plotly_chart(charts.story_flex_risk(flex), width="stretch")
+    st.plotly_chart(charts.story_flex_gap(flex), width="stretch")
+    last = flex[flex["year"] == flex["year"].max()]
+    rows = last[last["rate"] > 0].sort_values("rate")
+    cols = st.columns(len(rows))
+    for col, (_, r) in zip(cols, rows.iterrows(), strict=True):
+        col.metric(f"Pause up to {r['rate'] * 100:g}% in {int(r['year'])}",
+                   f"${r['peaker_cost_musd'] / 1000:.1f}B a year",
+                   f"{r['gap_closed_gw']:.1f} GW of peakers avoided", delta_color="off")
+        col.caption(f"About {r['curtailed_hours']:.0f} hours and "
+                    f"{r['curtailed_mwh'] / 1000:,.0f} GWh curtailed a year: worth "
+                    f"${r['break_even_usd_mwh']:,.0f} per MWh not used (ERCOT's price cap is "
+                    "$5,000/MWh).")
+    st.caption(
+        "New data centers (connected from 2026, as Texas's SB 6 requires for loads of 75 MW+) "
+        "pause in the riskiest hours, cutting at most the stated share of their yearly energy. "
+        "Peakers priced at ERCOT's 2026 cost of new entry ($288/kW-year, Brattle). "
+        "Assumptions: docs/flexibility-assumptions.md."
+    )

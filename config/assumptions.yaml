@@ -202,7 +202,7 @@ adequacy:                 # v3 (proposed 2026-11-27): hourly test, docs/adequacy
   # with an Energy Emergency Alert (EEA1 twice in Aug 2019, EEA2 on 6 Sep 2023; none in 2024
   # or 2025). EEA1 is declared when reserves fall below 2,300 MW (2,500 MW from 2024).
   # Recomputed by `gridkeepup derive`.
-  unmodeled_resources_mw: 5750
+  unmodeled_resources_mw: 5700
   calibration:
     years: [2019, 2020, 2021, 2022, 2023, 2024, 2025]
     eea_days: 3
@@ -211,5 +211,21 @@ adequacy:                 # v3 (proposed 2026-11-27): hourly test, docs/adequacy
     uri: {start: "2021-02-14 06:00", end: "2021-02-20 06:00", annual_probability: 0.02}
     # Texas state climatologist: about a 1 in 50 chance each winter of a Uri-like storm
   copt_step_mw: 10
-  charge_safe_quantile: 0.001   # batteries charge only if thermal at this low quantile covers it
+  charge_safe_quantile: 0.0001  # batteries (and flexible load) act down to this quantile of thermal supply
   reliability_standard: 0.1     # LOLE, loss-of-load events per year (PUCT, 16 TAC 25.508)
+
+flexibility:              # v4 (proposed 2026-12-03): data centers that pause in risky hours
+  # Share of new data center load (connected from 2026) that can curtail in risky hours. SB 6
+  # (2025): loads of 75 MW+ interconnecting from 2026 must accept curtailment in firm load shed
+  # and may join a voluntary demand reduction program (curtail or switch to backup generation).
+  flexible_share: 1.0
+  # Curtailment budget = share of the flexible load's energy at full uptime that may be cut in a
+  # year (Duke Nicholas Institute, "Rethinking Load Growth", 2025 levels). 0.5% = 44 hours at
+  # full curtailment.
+  curtailment_rates: [0.0025, 0.005, 0.01]
+  headline_rate: 0.005
+  curve_rates: [0.0, 0.001, 0.0025, 0.005, 0.01, 0.02]
+  # Benchmark: building gas peakers instead. Brattle / S&L 2026 ERCOT CONE study: frame CT,
+  # $288/kW-year (2026 dollars, level-real, 2030 entry). Perfect capacity needs more nameplate:
+  # 1 / (1 - forced outage rate), using the model's default outage rate.
+  peaker_cost_kw_year: 288

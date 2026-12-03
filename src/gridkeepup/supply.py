@@ -337,3 +337,34 @@ def boundary_overlap(inventory: dict[str, pd.DataFrame] | None = None,
                    on=["key", "county_key"])
     return m[["inr", "project_name", "plant_name", "county", "fuel", "stage", "cod_year",
               "online_year", "mw_nameplate"]]
+
+
+SNAPSHOT = "supply_projection"
+
+
+def write_snapshot(proj: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Save the projection (and today's fleet) to data/derived/ so charts need no raw data."""
+    import json
+
+    from gridkeepup.paths import DERIVED_DIR
+    proj = project() if proj is None else proj
+    DERIVED_DIR.mkdir(parents=True, exist_ok=True)
+    proj.to_csv(DERIVED_DIR / f"{SNAPSHOT}.csv", index=False)
+    (DERIVED_DIR / f"{SNAPSHOT}.json").write_text(json.dumps(proj.attrs, indent=1, default=str))
+    return proj
+
+
+def project_or_snapshot() -> pd.DataFrame:
+    """The projection from raw data when it is available, else the committed snapshot."""
+    import json
+
+    from gridkeepup.fetch import eia860m
+    from gridkeepup.paths import DERIVED_DIR
+    try:
+        if eia860m.latest_file() is not None:
+            return project()
+    except (FileNotFoundError, ValueError):
+        pass
+    proj = pd.read_csv(DERIVED_DIR / f"{SNAPSHOT}.csv")
+    proj.attrs = json.loads((DERIVED_DIR / f"{SNAPSHOT}.json").read_text())
+    return proj

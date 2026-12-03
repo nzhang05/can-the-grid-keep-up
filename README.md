@@ -49,7 +49,7 @@ with `app/streamlit_app.py` as the main file (`requirements.txt` installs the pa
 Get an EIA API key (free, instant) at <https://www.eia.gov/opendata/register.php>.
 Your `.env` file is git-ignored, so the key never leaves your machine.
 
-## The story in six charts
+## The story in eight charts
 
 | # | Chart | Finding (mid case) |
 | --- | --- | --- |

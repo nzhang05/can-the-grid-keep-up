@@ -2,16 +2,66 @@
 
 import streamlit as st
 
-from gridkeepup import adequacy, charts, demand, manual, supply
+from gridkeepup import adequacy, charts, config, demand, manual, supply
 
-st.set_page_config(page_title="Can the grid keep up?", layout="wide")
+st.set_page_config(page_title="Can the grid keep up? Texas data centers vs ERCOT", layout="wide")
 
-st.title("Can the grid keep up?")
-st.markdown(
-    "How much power will Texas's planned data centers need, where will it come from, "
-    "and can the ERCOT grid serve them in every hour? An open, reproducible model. "
-    "**v3: demand, supply and the hourly test.** Flexibility arrives in v4."
-)
+REPO = "https://github.com/nzhang05/can-the-grid-keep-up"
+
+
+def _intro() -> None:
+    """Headline numbers, read from the committed results so they never go stale."""
+    queue_gw = sum(float(st_["gw"]) for st_ in config.assumptions()["demand"]["stages"])
+    peak_gw = manual.reference("record_peak_demand") / 1000
+    dc = demand.project(demand.DemandAssumptions.from_config())
+    dc_2030 = dc[(dc["scenario"] == "mid")].sort_values("year").iloc[-1]
+    summ = adequacy.load_results("adequacy_summary")
+    head = adequacy.load_results("adequacy_headroom")
+    flex = adequacy.load_results("flex_by_year")
+    std = adequacy.AdequacyAssumptions.from_config().standard
+
+    st.title(f"{queue_gw:,.0f} GW of new demand, mostly data centers, wants to plug into "
+             "Texas's grid. Can it keep up?")
+    if summ.empty or head.empty:
+        st.markdown("An open, hour-by-hour model of ERCOT's data center boom.")
+        return
+    mid = summ[(summ["demand"] == "mid") & (summ["supply"] == "mid")].sort_values("year").iloc[-1]
+    gap = head[(head["demand"] == "mid") & (head["supply"] == "mid")].sort_values("year").iloc[-1]
+    year = int(mid["year"])
+    best = None
+    if not flex.empty:
+        last = flex[flex["year"] == flex["year"].max()].sort_values("rate")
+        best = last.iloc[-1]
+    flex_line = (
+        f" If most new data centers can pause, or switch to backup power, for about "
+        f"{best['curtailed_hours']:.0f} hours a year, that gap closes."
+        if best is not None and best["headroom_gw"] > 0 else ""
+    )
+    st.markdown(
+        f"#### Not on current plans. By {year}, ERCOT would be about "
+        f"**{-gap['headroom_gw']:.0f} GW short** of Texas's reliability standard, with most "
+        f"of the risk in winter.{flex_line}"
+    )
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Large-load requests in ERCOT's queue", f"{queue_gw:,.0f} GW",
+              f"{queue_gw / peak_gw:.0f}x Texas's record peak", delta_color="off")
+    c2.metric(f"Data centers likely to connect by {year}", f"{dc_2030['peak_gw']:.0f} GW",
+              "after most requests drop out", delta_color="off")
+    c3.metric(f"Rotating-outage risk in {year}", f"{mid['lole']:.2f} a year",
+              f"{mid['lole'] / std:.0f}x the 1-in-10-years standard", delta_color="inverse")
+    if best is not None:
+        c4.metric(f"If data centers can pause, {year}", f"{best['headroom_gw']:.1f} GW spare",
+                  f"instead of {-gap['headroom_gw']:.1f} GW short", delta_color="normal")
+    st.caption(
+        "Mid case. Built from public data (ERCOT, EIA, LBNL, NERC) and tested against the "
+        "real 2019-2025 weather, including Winter Storm Uri. Every assumption is documented "
+        f"and the code is open: [GitHub]({REPO}). Scroll for the four steps: how much load is "
+        "coming, what gets built, how the grid holds up hour by hour, and what flexibility buys."
+    )
+    st.divider()
+
+
+_intro()
 
 st.header("1. How much data center load is coming?")
 st.plotly_chart(charts.story_demand_funnel(), width="stretch")

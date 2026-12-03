@@ -568,6 +568,46 @@ def story_flex_gap(share_df: pd.DataFrame | None = None) -> go.Figure:
     return fig
 
 
+def explore_lole(grid: pd.DataFrame, demand: str, supply: str, share: float) -> go.Figure:
+    """Expected loss-of-load events by year for a chosen scenario vs the mid case."""
+    from gridkeepup import adequacy
+    std = adequacy.AdequacyAssumptions.from_config().standard
+
+    def pick(ds: str, ss: str, sh: float) -> pd.DataFrame:
+        return grid[(grid["demand"] == ds) & (grid["supply"] == ss)
+                    & (grid["flexible_share"].round(6) == round(sh, 6))].sort_values("year")
+
+    base, mine = pick("mid", "mid", 0.0), pick(demand, supply, share)
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=base["year"], y=base["lole"], name="Mid case, no flexibility",
+                             mode="lines+markers", line={"color": "#9ca3af", "width": 2,
+                                                          "dash": "dot"},
+                             hovertemplate="Mid case %{x}: %{y:.2f}<extra></extra>"))
+    fig.add_trace(go.Scatter(x=mine["year"], y=mine["lole"], name="Your scenario",
+                             mode="lines+markers", line={"color": ACCENT, "width": 3},
+                             marker={"size": 9},
+                             hovertemplate="Your scenario %{x}: %{y:.2f}<extra></extra>"))
+    fig.add_hline(y=std, line={"color": SHORT, "dash": "dash", "width": 1.5})
+    fig.add_annotation(x=1.0, xref="paper", y=std, xanchor="left", showarrow=False,
+                       text=f" Standard<br> {std}", font={"color": SHORT, "size": 12})
+    top = float(max(mine["lole"].max(), base["lole"].max()))
+    if top > 3:
+        fig.update_yaxes(type="log", tickvals=[0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20],
+                         ticktext=["0.05", "0.1", "0.2", "0.5", "1", "2", "5", "10", "20"])
+    else:
+        fig.update_yaxes(rangemode="tozero")
+    last = mine.iloc[-1]
+    _story_layout(fig, f"Your scenario: {last['lole']:.2f} expected loss-of-load events in "
+                       f"{int(last['year'])} (standard {std})",
+                  "Expected loss-of-load events a year, with a Uri-like storm at 2% a year. "
+                  "Source: model (precomputed)")
+    fig.update_layout(showlegend=True, margin={"r": 90},
+                      legend={"orientation": "h", "y": -0.16, "font": {"size": 12}})
+    fig.update_yaxes(title="Expected events a year", gridcolor=GRID, showgrid=True)
+    fig.update_xaxes(dtick=1)
+    return fig
+
+
 STORY_CHARTS = {
     "story_1_demand_funnel": story_demand_funnel,
     "story_2_supply_bridge": story_supply_bridge,

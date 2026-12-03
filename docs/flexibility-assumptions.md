@@ -139,3 +139,26 @@ the levels in Duke's "Rethinking Load Growth", 2025): 2030 firm gap -8.4 / -5.4 
   history) and of other new large loads (about 10% of the queue).
 - Backup generators' permits and fuel limits during long storms; whether gas supply to them
   holds in a Uri-like freeze.
+
+## One site: the calculator (dashboard section 7)
+
+For a single data center the dashboard combines three resources, each with its own duration:
+shifting work (default 3% of the site for 3 hours), an on-site battery and backup generators
+(default 50% of the site, 48 hours of fuel). Each counts for its **capacity credit**: the firm
+MW it replaces on the 2030 mid-case grid, from the change in headroom when a 1,000 MW resource
+of that duration is added after batteries (`gridkeepup sitecredit`):
+
+| Lasts | 1 h | 2 h | 4 h | 6 h | 8 h | 12 h | 24 h | 48 h | No limit |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Capacity credit | 5% | 7% | 10% | 15% | 32% | 56% | 56% | 93% | 93% |
+| Hours called a year | 10 | 11 | 13 | 15 | 16 | 17 | 20 | 23 | 32 |
+
+Short resources count for little on a 2030 grid that already has about 68 GW of batteries:
+the shortfalls left are long winter-storm events. Generators with two days of fuel count for
+almost as much as a plant. Credits are resolved to about 2.5 percentage points.
+
+**Firm vs conditional.** A battery is firm. Shifting work is conditional unless contracted and
+tested. Generators are firm only if permitted for grid emergencies, tested under full load and
+fuel-secure in a winter storm, and they break down 9.2% of the time. Only firm MW gets the
+system value; conditional MW is shown as the upside if it were verified. Running costs
+(generator fuel and wear, lost compute) are illustrative inputs the user sets.

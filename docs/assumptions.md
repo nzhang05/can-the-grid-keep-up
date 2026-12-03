@@ -175,6 +175,18 @@ Proposed 2026-12-03.
 | I7 | Mechanisms | Load shifting and backup generation are not modelled separately: each scenario is a share of MW that can come off; the labels say which mechanism it assumes. Moving work to other regions is not counted | Same grid effect; they differ in cost, emissions and limits (fuel, permits), noted in flexibility-assumptions.md | docs | Proposed |
 | I8 | System vs operator value | System value = I6 (annual opportunity, real only if construction is actually deferred; no capacity payment in ERCOT). Operator capture shown separately: upper bound = curtailed MWh x `price_cap_usd_mwh` $5,000 (power not bought in scarcity); demand-response / ancillary payments and faster interconnection not priced | Answers who receives the value; PUCT HCAP $5,000/MWh (16 TAC 25.505) | `adequacy.operator_scarcity_value_musd` | Proposed |
 
+## J. Dashboard explorer and site calculator (v4)
+
+Proposed 2026-12-03. Both read precomputed results, so the deployed app needs no raw data.
+
+| ID | Assumption | Value | Rationale | Where | Status |
+| --- | --- | --- | --- | --- | --- |
+| J1 | Scenario grid | Every combination of data center demand (v1 low / mid / high), supply (v2 low, mid capped at `build_caps_gw` 15.3 and 20 GW a year, mid, high) and share of new data center load that can step down (0, 3%, 15%, 50%, 100% at `share_rate`), each year: LOLE, LOLH, load shed, the duration and magnitude chances | Lets readers change one thing and see all three parts of the standard; headroom is not recomputed (it needs a search per combination) | `explore.py`, `gridkeepup explore`, `scenario_grid.csv` | Proposed |
+| J2 | Capacity credit of a duration-limited resource | Firm MW added per MW on the final-year mid-case grid, from the change in headroom when a 1,000 MW resource lasting 1-48 hours or without limit is added after batteries; it refills between events (dispatched like a battery with 100% round trip) | The same hourly model as everything else; shortfalls longer than the resource reduce its credit | `sitecalc.py`, `gridkeepup sitecredit`, `site_credit.csv` | Proposed |
+| J3 | Firm vs conditional | Battery: firm. Shifting work: conditional unless contracted and tested. Backup generators: firm only if permitted for grid emergencies, tested under load and fuel-secure in a winter storm; they break down at the H9 default rate (9.2%) | A planner can only count verified, physical resources | app | Proposed |
+| J4 | Site economics | Value of firm MW = CONE / (1 - 9.2%) per MW-year (I5, I6). Operator upper bound = MWh called x price cap minus running cost. Default running costs are illustrative user inputs: generators $250/MWh, lost compute $2,000/MWh | No public source for a site's own costs; the user sets them | app | Proposed |
+| J5 | One site does not change the grid | A site's credit per MW is taken from a 1,000 MW block regardless of its size | A single site is small next to a ~90 GW system | app | Proposed |
+
 ## G. Not yet decided
 
 | ID | Assumption | Version |

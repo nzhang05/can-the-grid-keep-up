@@ -19,6 +19,7 @@ whether supply covers demand hour by hour, in normal and extreme weather.
 | v2 | Supply: what gets built, by fuel, to 2030 (EIA-860M + ERCOT queue timed by completion history) | done |
 | v3 | Hourly adequacy: expected rotating-outage events and headroom, every hour of seven weather years | done |
 | v4 | Flexibility analysis and dashboard launch | done ([live](https://can-the-grid-keep-up.streamlit.app/)) |
+| v4.1 | Review fixes (queue, Ember, full Texas standard, validation), scenario explorer, site flexibility calculator | done |
 
 ## Quick start
 

@@ -88,7 +88,8 @@ def _intro() -> None:
         "transmission and future extreme weather). Built from public data (ERCOT, EIA, LBNL, "
         "NERC) and replayed "
         "on the real 2019-2025 weather, including Winter Storm Uri. Every assumption is "
-        f"documented and the code is open: [GitHub]({REPO})."
+        f"documented and the code is open: [GitHub]({REPO}). Section 6 lets you try your own "
+        "assumptions."
     )
     st.divider()
 
@@ -383,3 +384,187 @@ if not flex.empty:
         "utilities); Ember, Data centres for grids (Oct 2026); Brattle / S&L 2026 ERCOT CONE "
         f"study. [Assumptions]({DOCS}/flexibility-assumptions.md)."
     )
+
+# ---------------------------------------------------------------- 6. explore
+grid = adequacy.load_results("scenario_grid")
+if not grid.empty:
+    st.header("6. Try your own assumptions")
+    st.markdown("Change one thing at a time and see what happens to all three parts of Texas's "
+                "standard. Every combination was run through the full hourly model.")
+    dc = demand.project(demand.DemandAssumptions.from_config())
+    dc_end = dc[dc["year"] == dc["year"].max()].set_index("scenario")["peak_gw"]
+    sup_end = grid[grid["year"] == grid["year"].max()].groupby("supply")["installed_gw"].first()
+    end = int(grid["year"].max())
+    demand_opts = {f"Low ({dc_end['low']:.0f} GW by {end})": "low",
+                   f"Mid ({dc_end['mid']:.0f} GW)": "mid",
+                   f"High ({dc_end['high']:.0f} GW)": "high"}
+    supply_names = {"low": "Low", "mid_cap15.3": "Capped at ERCOT's record pace (15.3 GW/yr)",
+                    "mid_cap20": "Capped at 20 GW/yr", "mid": "Mid", "high": "High"}
+    supply_opts = {f"{supply_names.get(k, k)} ({sup_end[k]:.0f} GW installed)": k
+                   for k in sorted(sup_end.index, key=lambda k: sup_end[k])}
+    share_names = {0.0: "None", 0.03: "3% (load shifting, Ember)", 0.15: "15%",
+                   0.5: "50% (with backup generators)", 1.0: "100% (upper bound)"}
+    share_opts = {share_names.get(round(v, 2), f"{v:.0%}"): v
+                  for v in sorted(grid["flexible_share"].unique())}
+    c1, c2, c3 = st.columns(3)
+    d_pick = c1.select_slider("New data center demand at the peak", list(demand_opts),
+                              value=[k for k, v in demand_opts.items() if v == "mid"][0])
+    s_pick = c2.select_slider(f"How much gets built by {end}", list(supply_opts),
+                              value=[k for k, v in supply_opts.items() if v == "mid"][0])
+    f_pick = c3.select_slider("Share of new data center load that can step down",
+                              list(share_opts), value="None")
+    ds, ss, sh = demand_opts[d_pick], supply_opts[s_pick], share_opts[f_pick]
+    mine = grid[(grid["demand"] == ds) & (grid["supply"] == ss)
+                & (grid["flexible_share"].round(6) == round(sh, 6))].sort_values("year")
+    last = mine.iloc[-1]
+    tol = A.exceedance_tolerance
+    m1, m2, m3, m4, m5 = st.columns(5)
+    m1.metric(f"Events a year, {end}", f"{last['lole']:.2f}",
+              "meets 0.1" if last["lole"] <= A.standard else "fails 0.1",
+              delta_color="normal" if last["lole"] <= A.standard else "inverse",
+              delta_arrow="off")
+    m2.metric(f"Chance of a {A.duration_hours}h+ event", f"{last['p_duration']:.1%}",
+              f"limit {tol:.0%}", delta_color="off", delta_arrow="off")
+    m3.metric("Chance too deep to rotate", f"{last['p_magnitude']:.1%}",
+              f"limit {tol:.0%}", delta_color="off", delta_arrow="off")
+    m4.metric("Hours short a year", f"{last['lolh']:.1f}")
+    m5.metric("Load shed, GWh a year", f"{last['eue_gwh']:.0f}")
+    st.plotly_chart(charts.explore_lole(grid, ds, ss, sh), width="stretch")
+    t = pd.DataFrame({
+        "Events a year (0.1)": [f"{v:.2f}{' ✗' if v > A.standard else ' ✓'}"
+                                for v in mine["lole"]],
+        "Hours short a year": [f"{v:.1f}" for v in mine["lolh"]],
+        f"Chance of {A.duration_hours}h+ event ({tol:.0%})":
+            [f"{v:.2%}{' ✗' if v > tol else ' ✓'}" for v in mine["p_duration"]],
+        "Load shed, GWh a year": [f"{v:.0f}" for v in mine["eue_gwh"]],
+        f"Chance too deep to rotate ({tol:.0%})":
+            [f"{v:.2%}{' ✗' if v > tol else ' ✓'}" for v in mine["p_magnitude"]],
+        "New data centers at peak (GW)": [f"{v:.1f}" for v in mine["datacenter_gw"]],
+        "Installed capacity (GW)": [f"{v:.0f}" for v in mine["installed_gw"]],
+    }, index=mine["year"].astype(str)).T
+    st.dataframe(t, width="stretch")
+    st.caption(
+        "Demand and supply options are the v1 and v2 scenarios; the construction caps limit "
+        "all new capacity a year and carry the rest forward. Flexible load can cut up to "
+        f"{F.share_rate * 100:g}% of its yearly energy in the riskiest hours. Same weather "
+        "years, outage rates and calibration as the rest of the page. The firm-capacity gap "
+        "is not recomputed here (it needs a search over added load for every combination)."
+    )
+
+# ---------------------------------------------------------------- 7. site calculator
+credit = adequacy.load_results("site_credit")
+if not credit.empty:
+    from gridkeepup import sitecalc
+
+    yr = int(credit["year"].iloc[0])
+    st.header("7. One data center: what is its flexibility worth?")
+    st.markdown(
+        f"A data center developer weighing a site in Texas, on the {yr} mid-case grid. Each "
+        "resource takes load off the grid for a limited time, so it counts for less than a "
+        "power plant: its **capacity credit** is the firm capacity it replaces in the hourly "
+        "model, which falls when shortfalls outlast it. **Firm** flexibility is physical and "
+        "verified (permitted, tested, fuel-secure); **conditional** flexibility may not be "
+        "there when needed, so a grid planner can't count on it."
+    )
+    left, right = st.columns([1, 1])
+    with left:
+        site = st.number_input("Site size (MW)", 50, 5000, 500, step=50)
+        st.markdown("**Shift work that can wait**")
+        shift_mw = st.slider("MW that can be shifted", 0, int(site), int(round(site * 0.03)),
+                             help="Ember (Oct 2026): ~3% of 2030 data center capacity is "
+                                  "available for load shifting.")
+        shift_h = st.slider("For up to (hours)", 1, 12, 3)
+        shift_firm = st.checkbox("Contracted and tested (counts as firm)", value=False)
+        st.markdown("**On-site battery**")
+        bat_mw = st.slider("Battery MW", 0, int(site), 0)
+        bat_h = st.slider("Battery hours", 1, 8, 4)
+    with right:
+        st.markdown("**Backup generators**")
+        gen_mw = st.slider("Generator MW the grid can call on", 0, int(site),
+                           int(round(site * 0.5)))
+        fuel = st.select_slider("Fuel", ["8 hours on site", "24 hours on site",
+                                         "48 hours on site", "Pipeline gas (no limit)"],
+                                value="48 hours on site")
+        permitted = st.checkbox("Air permit allows running for grid emergencies", value=True)
+        tested = st.checkbox("Tested under full load", value=True)
+        secure = st.checkbox("Fuel supply holds in a winter storm", value=False)
+        st.markdown("**Costs (illustrative; set your own)**")
+        gen_cost = st.number_input("Generator fuel and wear ($/MWh)", 0, 2000, 250, step=25)
+        compute_cost = st.number_input("Compute lost when shifting ($/MWh)", 0, 10000, 2000,
+                                       step=100)
+    gen_h = {"8 hours on site": 8, "24 hours on site": 24, "48 hours on site": 48}.get(
+        fuel, float("inf"))
+    gen_firm = permitted and tested and secure
+    gen_avail = 1 - A.efor["default"]          # generators break down too
+    parts = [("Shift work", shift_mw, shift_h, 1.0, shift_firm, compute_cost),
+             ("Battery", bat_mw, bat_h, 1.0, True, 0.0),
+             ("Backup generators", gen_mw, gen_h, gen_avail, gen_firm, gen_cost)]
+    calls = credit.sort_values("duration_h")
+    rows = []
+    for name, mw, hrs, avail, firm, cost in parts:
+        if mw <= 0:
+            continue
+        cr = sitecalc.credit_at(credit, hrs) * avail
+        near = calls.iloc[(calls["duration_h"] - min(hrs, 1e6)).abs().argsort().iloc[0]]
+        mwh = mw * near["mwh_per_mw"]
+        rows.append({"Resource": name, "MW": mw,
+                     "Lasts (h)": "no limit" if hrs == float("inf") else f"{hrs:g}",
+                     "Capacity credit": f"{cr:.0%}", "Dependable MW": mw * cr,
+                     "Kind": "Firm" if firm else "Conditional",
+                     "Hours called a year": near["hours_called"], "MWh a year": mwh,
+                     "Running cost ($k/yr)": mwh * cost / 1000})
+    if rows:
+        r = pd.DataFrame(rows)
+        firm_mw = r.loc[r["Kind"] == "Firm", "Dependable MW"].sum()
+        cond_mw = r.loc[r["Kind"] == "Conditional", "Dependable MW"].sum()
+        per_mw = F.peaker_cost_kw_year * 1000 / (1 - A.efor["default"])   # $/MW-yr firm
+        sys_value = firm_mw * per_mw
+        upside = cond_mw * per_mw
+        avoided = r["MWh a year"].sum() * F.price_cap_usd_mwh
+        running = r["Running cost ($k/yr)"].sum() * 1000
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Firm dependable MW", f"{firm_mw:,.0f}")
+        k2.metric("Conditional dependable MW", f"{cond_mw:,.0f}")
+        k3.metric("System value of the firm part", f"${sys_value / 1e6:,.1f}M a year",
+                  f"+${upside / 1e6:,.1f}M if the conditional part were verified",
+                  delta_color="off", delta_arrow="off")
+        k4.metric("Operator: power not bought minus running cost, at most",
+                  f"${(avoided - running) / 1e6:,.1f}M a year",
+                  f"${avoided / 1e6:,.1f}M at the price cap - ${running / 1e6:,.1f}M",
+                  delta_color="off", delta_arrow="off")
+        st.dataframe(r.round({"Dependable MW": 0, "Hours called a year": 0, "MWh a year": 0,
+                              "Running cost ($k/yr)": 0}), hide_index=True, width="stretch")
+
+        def strategy(sh_mw, sh_h, b_mw, b_h, g_mw, g_h, g_firm):
+            out = 0.0
+            for mw, hrs, av, firm in ((sh_mw, sh_h, 1.0, False), (b_mw, b_h, 1.0, True),
+                                      (g_mw, g_h, gen_avail, g_firm)):
+                if mw > 0 and firm:
+                    out += mw * sitecalc.credit_at(credit, hrs) * av
+            return out
+
+        presets = {
+            "Shift 3% for 3 h": (site * 0.03, 3, 0, 0, 0, 0, False),
+            "Battery 20% for 4 h": (0, 0, site * 0.2, 4, 0, 0, False),
+            "Generators 50%, 48 h fuel, verified": (0, 0, 0, 0, site * 0.5, 48, True),
+            "Generators 50%, 48 h fuel, not verified": (0, 0, 0, 0, site * 0.5, 48, False),
+            "All three (generators verified)": (site * 0.03, 3, site * 0.2, 4, site * 0.5,
+                                                48, True),
+        }
+        comp = pd.DataFrame([{"Strategy": k, "Firm dependable MW": round(strategy(*v)),
+                              "System value ($M/yr)": round(strategy(*v) * per_mw / 1e6, 1)}
+                             for k, v in presets.items()])
+        st.markdown(f"**Compared, for a {site:,} MW site:**")
+        st.dataframe(comp, hide_index=True, width="stretch")
+        st.caption(
+            f"Capacity credit: firm MW added per MW in the {yr} mid-case hourly model, by how "
+            "long the resource lasts (it refills between events); generators also break down "
+            f"{A.efor['default']:.0%} of the time. Value of firm MW: Brattle / S&L 2026 ERCOT "
+            f"CONE (${F.peaker_cost_kw_year:.0f}/kW-yr) grossed up for peaker outages. Shifting "
+            "is conditional unless contracted and tested; generators are firm only if permitted, "
+            "tested and fuel-secure. Hours called and energy come from the model's dispatch of "
+            "a resource of that duration. The operator figure is an upper bound (every MWh at "
+            f"the ${F.price_cap_usd_mwh:,.0f}/MWh cap); demand-response payments and the value "
+            "of a faster connection are not included. One site is small next to the grid, so "
+            "its credit is assumed not to depend on its size."
+        )

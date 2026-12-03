@@ -482,7 +482,8 @@ def _annual_p(p_hour: np.ndarray, idx: pd.DatetimeIndex, mask: np.ndarray) -> fl
 def run_weather_year(prof: pd.DataFrame, x: Inputs, a: AdequacyAssumptions,
                      extra_load_mw: float = 0.0, detail: bool = False,
                      flex_rate: float = 0.0, flexible_share: float = 1.0,
-                     extra_flexible: bool = False):
+                     extra_flexible: bool = False, site_mw: float = 0.0,
+                     site_mwh: float = 0.0):
     """One weather year. ``flex_rate`` > 0: new data center load (and the extra load, if
     ``extra_flexible``) can pause in risky hours, up to that share of its energy at full uptime
     (see ``curtail``)."""
@@ -493,6 +494,10 @@ def run_weather_year(prof: pd.DataFrame, x: Inputs, a: AdequacyAssumptions,
                     x.copt["summer"].quantile(a.safe_quantile))
     dis, chg = dispatch_storage(need, safe, x.storage_mw, x.storage_mwh, a.round_trip)
     after = need - dis + chg
+    d2 = np.zeros_like(after)
+    if site_mw > 0:      # one extra duration-limited resource (site calculator), after batteries
+        d2, c2 = dispatch_storage(after, safe, site_mw, site_mwh, 1.0)
+        after = after - d2 + c2
     flex_mw = flexible_share * max(x.datacenter_mw + (extra_load_mw if extra_flexible else 0.0),
                                    0.0)
     cut = curtail(after, safe, flex_mw, flex_rate * flex_mw * len(after)) if flex_rate > 0 \
@@ -527,7 +532,8 @@ def run_weather_year(prof: pd.DataFrame, x: Inputs, a: AdequacyAssumptions,
                 "tightest_hour": idx[t], "tightest_margin_mw": float(margin[t]),
                 "tightest_load_mw": float(h["load_mw"].iloc[t]),
                 "curtailed_mwh": float(cut.sum()), "curtailed_hours": int((cut > 0).sum()),
-                "flexible_mw": float(flex_mw if flex_rate > 0 else 0.0)}
+                "flexible_mw": float(flex_mw if flex_rate > 0 else 0.0),
+                "site_hours": int((d2 > 0).sum()), "site_mwh": float(d2.sum())}
     if detail:
         h = h.assign(discharge_mw=dis, charge_mw=chg, curtail_mw=cut, lolp=lolp, eue_mw=eue,
                      margin_mw=margin,
@@ -616,7 +622,8 @@ def headroom(year: int, demand_scenario: str = "mid", supply_scenario: str = "mi
              a: AdequacyAssumptions | None = None, cache: dict | None = None,
              lo: float = -40000.0, hi: float = 60000.0, tol_mw: float = 250.0,
              flex_rate: float = 0.0, flexible_share: float = 1.0,
-             extra_flexible: bool = False) -> float:
+             extra_flexible: bool = False, site_mw: float = 0.0,
+             site_mwh: float = 0.0) -> float:
     """Extra flat load (MW) that brings average LOLE to the reliability standard.
 
     Positive: room for that much more round-the-clock load (e.g. data centers). Negative: that
@@ -633,7 +640,9 @@ def headroom(year: int, demand_scenario: str = "mid", supply_scenario: str = "mi
     def lole(extra: float) -> float:
         rows = pd.DataFrame([run_weather_year(p, x, a, extra, flex_rate=flex_rate,
                                               flexible_share=flexible_share,
-                                              extra_flexible=extra_flexible) for p in groups])
+                                              extra_flexible=extra_flexible,
+                                              site_mw=site_mw, site_mwh=site_mwh)
+                             for p in groups])
         return float(expected(rows, a)["lole"])
 
     if lole(lo) > a.standard:

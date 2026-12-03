@@ -227,6 +227,21 @@ def cmd_validate(_: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_explore(_: argparse.Namespace) -> int:
+    from gridkeepup import explore
+    g = explore.write_grid()
+    print(f"wrote data/derived/scenario_grid.csv ({len(g)} rows)")
+    return 0
+
+
+def cmd_sitecredit(_: argparse.Namespace) -> int:
+    from gridkeepup import sitecalc
+    t = sitecalc.write_credit()
+    print(t.round(3).to_string(index=False))
+    print("wrote data/derived/site_credit.csv")
+    return 0
+
+
 def cmd_chart(args: argparse.Namespace) -> int:
     from gridkeepup import charts
     OUTPUTS_DIR.mkdir(exist_ok=True)
@@ -274,6 +289,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("adequacy").set_defaults(fn=cmd_adequacy)
     sub.add_parser("flex").set_defaults(fn=cmd_flex)
     sub.add_parser("validate").set_defaults(fn=cmd_validate)
+    sub.add_parser("explore").set_defaults(fn=cmd_explore)
+    sub.add_parser("sitecredit").set_defaults(fn=cmd_sitecredit)
     sub.add_parser("snapshot").set_defaults(fn=cmd_snapshot)
     chart = sub.add_parser("chart")
     chart.add_argument("name", choices=["v0", "v1", "v2", "v3", "story"])

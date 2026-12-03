@@ -193,3 +193,29 @@ def test_flex_results_cover_every_year_and_rate():
     assert set(b["rate"].round(6)) == {0.0, *[round(r, 6) for r in f.rates]}
     for _, g in b.groupby("year"):                     # more flexibility never adds risk
         assert g.sort_values("rate")["lole"].is_monotonic_decreasing
+
+
+def test_scenario_grid_mid_case_matches_main_results():
+    g = ad.load_results("scenario_grid")
+    s = ad.load_results("adequacy_summary")
+    if g.empty or s.empty:
+        pytest.skip("run `gridkeepup explore` and `gridkeepup adequacy` first")
+    a = g[(g["demand"] == "mid") & (g["supply"] == "mid") & (g["flexible_share"] == 0)]
+    b = s[(s["demand"] == "mid") & (s["supply"] == "mid")]
+    m = a.merge(b, on="year", suffixes=("_grid", "_main"))
+    assert (m["lole_grid"] - m["lole_main"]).abs().max() < 1e-3
+    for _, cell in g.groupby(["year", "demand", "supply"]):      # flexibility never adds risk
+        assert cell.sort_values("flexible_share")["lole"].round(6).is_monotonic_decreasing
+
+
+def test_site_credit_interpolates_and_is_bounded():
+    from gridkeepup import sitecalc
+    t = pd.DataFrame({"duration_h": [1, 4, 48, np.inf], "credit": [0.3, 0.6, 0.9, 0.95]})
+    assert sitecalc.credit_at(t, 4) == pytest.approx(0.6)
+    assert 0.3 < sitecalc.credit_at(t, 2) < 0.6
+    assert sitecalc.credit_at(t, 0.5) == pytest.approx(0.15)
+    assert sitecalc.credit_at(t, float("inf")) == pytest.approx(0.95)
+    real = ad.load_results("site_credit")
+    if not real.empty:
+        assert real["credit"].between(0, 1.05).all()
+        assert real.sort_values("duration_h")["credit"].round(2).is_monotonic_increasing

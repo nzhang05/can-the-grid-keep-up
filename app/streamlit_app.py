@@ -253,6 +253,23 @@ with st.expander("How reliable are these numbers? Out-of-sample tests and sensit
         nc = hold[hold["test"] == "no calibration term"]
         st.caption(f"Without the term the model expects {nc['model_days'].sum():.0f} emergency "
                    f"days over 2019-2025, against {nc['actual_days'].sum():.0f} declared.")
+    bench = adequacy.load_results("validation_benchmark")
+    if not bench.empty and len(bench) == 3:
+        e, m, x = bench.iloc[0], bench.iloc[1], bench.iloc[2]
+        st.markdown(
+            f"**Against ERCOT's own assessment.** ERCOT's December 2026 probabilistic study "
+            f"(46 weather scenarios, about 6,000 simulations a year, as reported in trade "
+            f"press) puts 2028 at {e['lole']:.2f} loss-of-load days a year, about "
+            f"{e['lolh']:.0f} hours short and {e['eue_gwh']:.0f} GWh unserved. This model's mid "
+            f"case gives {m['lole']:.2f} days, {m['lolh']:.1f} hours and {m['eue_gwh']:.0f} GWh. "
+            f"Adding {x['extra_load_gw']:.1f} GW of round-the-clock load to the mid case "
+            f"matches ERCOT's days, and then also gives {x['lolh']:.1f} hours and "
+            f"{x['eue_gwh']:.0f} GWh, close to ERCOT's other two figures. So the two models "
+            "agree on how the grid behaves and differ on how much load there will be: ERCOT "
+            "uses an updated econometric base forecast plus large loads, while this model "
+            "weights each queue stage by its chance of connecting. At that higher load, about "
+            f"{x['summer_share']:.0%} of the risk moves to summer evenings."
+        )
     if not uri.empty:
         u = uri.iloc[0]
         st.markdown(

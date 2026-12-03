@@ -121,6 +121,29 @@ deep and long such a storm is, so its Uri-like contribution is if anything low.
 range for mid-case LOLE is 0.09-0.24 in 2026 and 0.15-1.11 in 2030. In 2026, 77% of resamples
 are above 0.1; from 2027, all are.
 
+**Against ERCOT's own assessment.** ERCOT's December 2026 probabilistic study (SERVM, 46
+weather scenarios, about 6,000 simulations a year; data centers modelled as fully responsive),
+as reported in trade press from the 2 Dec 2026 WMS meeting, puts 2028 at 6.89 loss-of-load
+days a year (0.38 in its 2024 study), about 21 hours short and about 93 GWh unserved. ERCOT
+attributes the rise mainly to higher loads from an updated econometric base forecast.
+
+| 2028 | LOLE (days/yr) | LOLH (h/yr) | Unserved energy (GWh/yr) |
+| --- | --- | --- | --- |
+| ERCOT, Dec 2026 | 6.89 | ~21 | ~93 |
+| This model, mid case | 0.18 | 1.7 | 6.5 |
+| This model, mid case + 11.4 GW round-the-clock load | 6.89 | 24.5 | 95 |
+
+Matching ERCOT's LOLE with extra load also lands close to its other two metrics, which this
+model was not tuned to. So the two models agree on how the grid behaves and differ on how much
+load there will be. At that load, 81% of the risk is in summer (vs 4% in the mid case). Run
+`validation.ercot_benchmark()`; ERCOT's figures are in `data/manual/ercot_reference.csv`,
+flagged unverified until checked against the meeting materials.
+
+The same meeting reported that queue batteries without signed interconnection agreements have
+moved from 2027-2028 to 2029, and that solar targets have slipped about a year. This model
+reads the October 2026 GIS report (published 2 Nov 2026), so those dates are already in its
+supply timing.
+
 **One change at a time** (mid case, firm capacity short (-) or spare (+), GW):
 
 | Case | 2026 | 2027 | 2028 | 2029 | 2030 |

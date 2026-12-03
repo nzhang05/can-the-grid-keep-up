@@ -168,8 +168,42 @@ def write_validation() -> dict[str, pd.DataFrame]:
     out = {"validation_holdout": holdout(a),
            "validation_uri": pd.DataFrame([uri_backtest(a)]),
            "validation_weather": weather_interval(res, a),
-           "validation_sensitivity": sensitivities(years, a)}
+           "validation_sensitivity": sensitivities(years, a),
+           "validation_benchmark": ercot_benchmark(2028, a)}
     DERIVED_DIR.mkdir(parents=True, exist_ok=True)
     for name, df in out.items():
         df.round(4).to_csv(DERIVED_DIR / f"{name}.csv", index=False)
     return out
+
+def ercot_benchmark(year: int = 2028, a: ad.AdequacyAssumptions | None = None) -> pd.DataFrame:
+    """Compare with ERCOT's own probabilistic assessment (data/manual/ercot_reference.csv).
+
+    Finds the extra round-the-clock load that makes the mid case match ERCOT's LOLE, then
+    reports what the model gives for the other two metrics at that load. If those match too,
+    the models agree on the grid and differ on how much load there will be.
+    """
+    from gridkeepup import manual
+    a = a or ad.AdequacyAssumptions.from_config()
+    target = manual.reference(f"ercot_{year}_lole_dec2026")
+    x = ad.build_inputs(year, "mid", "mid", a, {})
+    groups = [p for _, p in ad.weather_profiles().groupby("weather_year")]
+
+    def ev(extra: float) -> dict:
+        return ad.expected(pd.DataFrame([ad.run_weather_year(p, x, a, extra) for p in groups]),
+                           a)
+
+    lo, hi = 0.0, 40000.0
+    for _ in range(14):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if ev(mid)["lole"] < target else (lo, mid)
+    base, matched = ev(0.0), ev(hi)
+    ercot = {"lole": target, "lolh": manual.reference(f"ercot_{year}_lolh_dec2026"),
+             "eue_gwh": manual.reference(f"ercot_{year}_eue_dec2026") / 1000}
+    return pd.DataFrame([
+        {"case": f"ERCOT assessment (Dec 2026), {year}", "extra_load_gw": np.nan, **ercot},
+        {"case": "This model, mid case", "extra_load_gw": 0.0,
+         **{k: base[k] for k in ("lole", "lolh", "eue_gwh")}},
+        {"case": "This model, mid case + extra round-the-clock load to match ERCOT's LOLE",
+         "extra_load_gw": hi / 1000, **{k: matched[k] for k in ("lole", "lolh", "eue_gwh")},
+         "summer_share": 1 - matched["winter_lole"] / matched["lole"]},
+    ])

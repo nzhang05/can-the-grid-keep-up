@@ -1,0 +1,4 @@
+case,extra_load_gw,lole,lolh,eue_gwh,summer_share
+"ERCOT assessment (Dec 2026), 2028",,6.89,21.0,93.0,
+"This model, mid case",0.0,0.1818,1.6719,6.5333,
+"This model, mid case + extra round-the-clock load to match ERCOT's LOLE",11.438,6.8943,24.4974,95.1611,0.8137

@@ -228,3 +228,221 @@ def v3_adequacy(summary: pd.DataFrame | None = None) -> go.Figure:
         template="simple_white", legend={"orientation": "h", "y": -0.15}, margin={"t": 90},
     )
     return fig
+
+
+# ---------------------------------------------------------------- story charts (one finding each)
+
+STORY_FONT = {"family": "Inter, Helvetica, Arial, sans-serif", "size": 14, "color": "#1f2937"}
+INK_2 = "#6b7280"
+GRID = "#e5e7eb"
+ACCENT = "#2563eb"
+SHORT = "#dc2626"
+
+
+def _story_layout(fig: go.Figure, title: str, subtitle: str, **kw) -> go.Figure:
+    fig.update_layout(
+        title={"text": f"{title}<br><sup style='color:{INK_2}'>{subtitle}</sup>", "x": 0.01,
+               "font": {"size": 19}},
+        template="simple_white", font=STORY_FONT, showlegend=False,
+        margin={"t": 95, "l": 70, "r": 40, "b": 50}, **kw)
+    return fig
+
+
+def story_demand_funnel(proj: pd.DataFrame | None = None, year: int = 2030) -> go.Figure:
+    """From large-load requests to what the mid case expects at the summer peak."""
+    from gridkeepup import config, demand
+    stages = config.assumptions()["demand"]["stages"]
+    requested = sum(float(st["gw"]) for st in stages)
+    batch_zero = sum(float(st["gw"]) for st in stages if "Batch Zero" in st["name"])
+    proj = demand.project() if proj is None else proj
+    mid = proj[(proj["scenario"] == "mid") & (proj["year"] == year)].iloc[0]
+    labels = ["Large-load requests<br>in ERCOT's queue", "In ERCOT's Batch Zero<br>studies",
+              f"Expected to connect<br>by {year}", f"Drawing at the {year}<br>summer peak"]
+    values = [requested, batch_zero, float(mid["connected_gw"]), float(mid["peak_gw"])]
+    fig = go.Figure(go.Bar(
+        y=labels, x=values, orientation="h", marker_color=["#bfdbfe", "#93c5fd", "#3b82f6", ACCENT],
+        text=[f"{v:,.0f} GW" for v in values], textposition="outside", cliponaxis=False,
+        hovertemplate="%{y}: %{x:,.1f} GW<extra></extra>"))
+    fig.update_yaxes(autorange="reversed", title=None)
+    fig.update_xaxes(title="GW", gridcolor=GRID, showgrid=True, range=[0, requested * 1.12])
+    share = values[3] / requested
+    return _story_layout(
+        fig, f"{requested:,.0f} GW asked for, about {values[3]:.0f} GW shows up at the {year} peak",
+        f"Data center and other large-load requests to ERCOT vs the mid case ({share:.0%} of "
+        "requests); data centers are about 90% of the queue")
+
+
+def story_supply_bridge(proj: pd.DataFrame | None = None, year: int = 2030) -> go.Figure:
+    """Installed capacity today to ``year`` (mid), step by fuel."""
+    from gridkeepup import supply
+    proj = supply.project() if proj is None else proj
+    today = pd.Series(proj.attrs["today_by_fuel_gw"])
+    end = proj[(proj["scenario"] == "mid") & (proj["year"] == year)]
+    end = end.set_index("fuel")["capacity_gw"]
+    delta = (end - today.reindex(end.index).fillna(0)).sort_values(ascending=False)
+    big = delta[delta.abs() >= 1.0]
+    other = delta.drop(big.index).sum()
+    steps = list(big.items()) + ([("Other", other)] if abs(other) >= 0.05 else [])
+    names = ["Today"] + [("Batteries" if f == "Storage" else f) for f, _ in steps] + [str(year)]
+    base, height, colors, text = [0.0], [today.sum()], ["#9ca3af"], [f"{today.sum():.0f}"]
+    run = today.sum()
+    for f, v in steps:
+        base.append(run if v >= 0 else run + v)
+        height.append(abs(v))
+        colors.append(FUEL_COLORS.get(f, "#a8a29e"))
+        text.append(f"{v:+.1f}")
+        run += v
+    base.append(0.0)
+    height.append(run)
+    colors.append("#9ca3af")
+    text.append(f"{run:.0f}")
+    fig = go.Figure(go.Bar(x=names, y=height, base=base, marker_color=colors, text=text,
+                           textposition="outside", cliponaxis=False,
+                           hovertemplate="%{x}: %{text} GW<extra></extra>"))
+    fig.update_yaxes(title="Installed GW", range=[min(base[1:-1] + [today.sum()]) * 0.85,
+                                                  run * 1.06], gridcolor=GRID, showgrid=True)
+    gas = dict(steps).get("Gas", 0.0)
+    return _story_layout(
+        fig, f"{today.sum():.0f} GW today to {run:.0f} GW in {year}, mostly batteries and solar",
+        f"Change in installed capacity by fuel, mid case; gas adds only {gas:+.1f} GW because "
+        "turbines ordered now arrive in 2032 or later")
+
+
+def story_stressed_day(day: pd.DataFrame | None = None) -> go.Figure:
+    """The tightest ordinary day of the final year, hour by hour."""
+    from gridkeepup import adequacy
+    d = adequacy.load_results("adequacy_stressed_day") if day is None else day
+    hours = [f"{(h % 12) or 12}{'am' if h < 12 else 'pm'}" for h in d["hour"]]
+    fig = go.Figure()
+    for col, name, color in (("thermal_gw", "Gas, coal, nuclear (after storm outages)",
+                              FUEL_COLORS["Gas"]),
+                             ("firm_other_gw", "Industrial plants and other firm", "#a8a29e"),
+                             ("renewables_gw", "Wind, solar, hydro", FUEL_COLORS["Wind"]),
+                             ("battery_gw", "Batteries", FUEL_COLORS["Storage"])):
+        fig.add_trace(go.Scatter(x=hours, y=d[col], name=name, stackgroup="s", mode="lines",
+                                 line={"width": 0.5, "color": color}, fillcolor=color,
+                                 hovertemplate=f"{name}: %{{y:.1f}} GW<extra></extra>"))
+    fig.add_trace(go.Scatter(x=hours, y=d["load_plus_reserve_gw"], name="Load + 1.5 GW reserve",
+                             mode="lines", line={"color": "#111827", "width": 2.5},
+                             hovertemplate="Load + reserve: %{y:.1f} GW<extra></extra>"))
+    short = d["shortfall_gw"]
+    fig.add_trace(go.Bar(x=hours, y=short, base=d["load_plus_reserve_gw"] - short,
+                         name="Shortfall", marker_color=SHORT, opacity=0.35, width=0.9,
+                         hovertemplate="Short by %{y:.1f} GW<extra></extra>"))
+    n_short = int((short > 0.05).sum())
+    lo = min(d["thermal_gw"].min(), 50)
+    top = (d[["thermal_gw", "firm_other_gw", "renewables_gw", "battery_gw"]].sum(axis=1).max())
+    fig.update_yaxes(title=f"GW (axis starts at {int(lo * 0.8)})",
+                     range=[lo * 0.8, max(top, d["load_plus_reserve_gw"].max()) * 1.04],
+                     gridcolor=GRID, showgrid=True)
+    fig.update_xaxes(tickangle=0, nticks=8)
+    date = pd.Timestamp(d["weather_date"].iloc[0])
+    when = date.strftime("%-d %b %Y")
+    a = adequacy.AdequacyAssumptions.from_config()
+    storm = next((name.title() for name, w in a.storms.items()
+                  if pd.Timestamp(w["start"]).normalize() <= date <= pd.Timestamp(w["end"])), None)
+    when += f" (Winter Storm {storm})" if storm else ""
+    _story_layout(
+        fig, f"A day on the {int(d['year'].iloc[0])} grid: {n_short} hours short, peaking at "
+             f"{short.max():.1f} GW",
+        f"Available supply by source vs load, weather of {when} on the mid-case "
+        f"{int(d['year'].iloc[0])} grid; batteries run out before dawn and after sunset")
+    fig.update_layout(showlegend=True,
+                      legend={"orientation": "h", "y": -0.18, "font": {"size": 12}})
+    return fig
+
+
+def story_risk_calendar(cal: pd.DataFrame | None = None) -> go.Figure:
+    """Expected unserved energy by month and hour (log colour scale)."""
+    from gridkeepup import adequacy
+    c = adequacy.load_results("adequacy_risk_calendar") if cal is None else cal
+    grid = c.pivot(index="month", columns="hour", values="eue_mwh").reindex(range(1, 13)).fillna(0)
+    z = np.log10(grid.to_numpy() + 1)
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    hours = [f"{(h % 12) or 12}{'am' if h < 12 else 'pm'}" for h in grid.columns]
+    ticks = [1, 10, 100, 1000]
+    fig = go.Figure(go.Heatmap(
+        z=z, x=hours, y=months, customdata=grid.to_numpy(), zmin=0, zmax=np.log10(2000),
+        colorscale=[[0, "#f3f4f6"], [0.15, "#dbeafe"], [0.5, "#60a5fa"], [1, "#1e3a8a"]],
+        xgap=2, ygap=2, hovertemplate="%{y} %{x}: %{customdata:,.0f} MWh a year<extra></extra>",
+        colorbar={"title": "MWh a year", "tickvals": [np.log10(t + 1) for t in ticks],
+                  "ticktext": [f"{t:,}" for t in ticks], "len": 0.8}))
+    fig.update_yaxes(autorange="reversed", title=None)
+    fig.update_xaxes(nticks=8, title=None)
+    total = grid.to_numpy().sum()
+    winter = grid.loc[[12, 1, 2]].to_numpy().sum() / total if total else 0
+    year = int(c["year"].iloc[0])
+    return _story_layout(
+        fig, f"When the lights are at risk: {winter:.0%} in winter storms, the rest on late "
+             "summer nights",
+        f"Expected unserved energy by month and hour of day, mid case {year} (Uri week excluded; "
+        "log scale)")
+
+
+def story_gap(room: pd.DataFrame | None = None) -> go.Figure:
+    """GW of round-the-clock load that must come off in risky hours to meet the standard."""
+    from gridkeepup import adequacy
+    r = adequacy.load_results("adequacy_headroom") if room is None else room
+    piv = r[r["demand"] == "mid"].pivot(index="year", columns="supply", values="headroom_gw")
+    short = (-piv).clip(lower=0)
+    years = [str(y) for y in short.index]
+    fig = go.Figure(go.Bar(
+        x=years, y=short["mid"], marker_color=SHORT, width=0.55,
+        error_y={"type": "data", "symmetric": False, "color": "#111827", "thickness": 1.5,
+                 "array": (short["low"] - short["mid"]).clip(lower=0),
+                 "arrayminus": (short["mid"] - short["high"]).clip(lower=0)},
+        text=[f"{v:.1f} GW" for v in short["mid"]], textposition="inside",
+        insidetextanchor="start", textfont={"color": "white"},
+        customdata=np.stack([short["high"], short["low"]], axis=1),
+        hovertemplate="%{x}: %{y:.1f} GW short (range %{customdata[0]:.1f}-%{customdata[1]:.1f})"
+                      "<extra></extra>"))
+    fig.update_yaxes(title="GW short of the standard", gridcolor=GRID, showgrid=True,
+                     rangemode="tozero")
+    first, last = short["mid"].iloc[0], short["mid"].iloc[-1]
+    return _story_layout(
+        fig, f"The grid is {first:.0f}-{short['mid'].iloc[:3].max():.0f} GW short through "
+             f"{years[min(2, len(years) - 1)]}, about {last:.0f} GW short by {years[-1]}",
+        "Round-the-clock load that would have to come off in risky hours to meet Texas's 1-in-10 "
+        "standard; bar = mid supply, line = high to low supply (mid demand)")
+
+
+def story_evening_ramp(net: pd.DataFrame | None = None) -> go.Figure:
+    """Average summer net load by hour for each year: the evening ramp grows."""
+    from gridkeepup import adequacy
+    n = adequacy.load_results("adequacy_net_load_summer") if net is None else net
+    years = sorted(n["year"].unique())
+    shades = ["#bfdbfe", "#93c5fd", "#3b82f6", "#1d4ed8", "#1e3a8a"]
+    shades = shades[-len(years):] if len(years) <= len(shades) else shades
+    fig = go.Figure()
+    ramps = {}
+    for i, y in enumerate(years):
+        d = n[n["year"] == y].sort_values("hour")
+        hours = [f"{(h % 12) or 12}{'am' if h < 12 else 'pm'}" for h in d["hour"]]
+        v = d["net_load_gw"].to_numpy()
+        ramps[y] = v[15:23].max() - v[8:16].min()
+        last = y == years[-1]
+        fig.add_trace(go.Scatter(x=hours, y=v, mode="lines", name=str(y),
+                                 line={"color": shades[min(i, len(shades) - 1)],
+                                       "width": 3.5 if last else 2, "shape": "spline"},
+                                 hovertemplate=f"{y} %{{x}}: %{{y:.1f}} GW<extra></extra>"))
+        fig.add_annotation(x=hours[-1], y=v[-1], text=f"{y}", showarrow=False, xshift=24,
+                           font={"size": 12, "color": INK_2 if not last else "#111827"})
+    fig.update_yaxes(title="Net load, GW", rangemode="tozero", gridcolor=GRID, showgrid=True)
+    fig.update_xaxes(nticks=8)
+    _story_layout(
+        fig, f"The evening ramp gets steeper: {ramps[years[0]]:.0f} GW in {years[0]}, "
+             f"{ramps[years[-1]]:.0f} GW by {years[-1]}",
+        "Average July-August net load by hour (load minus wind, solar and hydro), mid case: "
+        "what gas, coal, nuclear and batteries must pick up between midday and 9 pm")
+    fig.update_layout(margin={"t": 95, "l": 70, "r": 70, "b": 50})
+    return fig
+
+
+STORY_CHARTS = {
+    "story_1_demand_funnel": story_demand_funnel,
+    "story_2_supply_bridge": story_supply_bridge,
+    "story_3_stressed_day": story_stressed_day,
+    "story_4_evening_ramp": story_evening_ramp,
+    "story_5_risk_calendar": story_risk_calendar,
+    "story_6_gap": story_gap,
+}

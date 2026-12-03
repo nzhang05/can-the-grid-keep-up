@@ -648,10 +648,66 @@ def write_results(headroom_pairs=(("mid", "low"), ("mid", "mid"), ("mid", "high"
     DERIVED_DIR.mkdir(parents=True, exist_ok=True)
     out = {"adequacy_by_weather_year": by_wy.assign(
                tightest_hour=by_wy["tightest_hour"].astype(str)),
-           "adequacy_summary": summary, "adequacy_headroom": room}
+           "adequacy_summary": summary, "adequacy_headroom": room,
+           **story_tables(max(years), a=a, cache=cache)}
     for name, df in out.items():
         df.round(4).to_csv(DERIVED_DIR / f"{name}.csv", index=False)
     return out
+
+
+def story_tables(year: int, demand_scenario: str = "mid", supply_scenario: str = "mid",
+                 a: AdequacyAssumptions | None = None,
+                 cache: dict | None = None) -> dict[str, pd.DataFrame]:
+    """Small tables behind the story charts (mid case unless told otherwise).
+
+    - ``adequacy_stressed_day``: the ordinary day (rare events excluded) with the most expected
+      unserved energy in ``year``, hour by hour: supply by source vs load + reserve, GW.
+    - ``adequacy_risk_calendar``: expected unserved energy by month x hour in ``year``, MWh a
+      year (average over weather years, rare events excluded).
+    - ``adequacy_net_load_summer``: average July-August net load (load - wind - solar - hydro)
+      by hour for every year, GW.
+    """
+    a = a or AdequacyAssumptions.from_config()
+    cache = {} if cache is None else cache
+    prof = weather_profiles()
+    x = build_inputs(year, demand_scenario, supply_scenario, a, cache)
+    hours = []
+    for _, p in prof.groupby("weather_year"):
+        _, h = run_weather_year(p, x, a, detail=True)
+        hours.append(h)
+    h = pd.concat(hours)
+    h = h[~h["rare"]]
+    n_years = len(hours)
+
+    day = h.groupby(h.index.normalize())["eue_mw"].sum().idxmax()
+    d = h[h.index.normalize() == day]
+    winter = d["winter"].to_numpy()
+    storm = np.where(winter, storm_extra_mw(d.index, x.expected_outage_mw["winter"], a), 0.0)
+    thermal = np.where(winter, x.copt["winter"].mean(), x.copt["summer"].mean()) - storm
+    firm = np.where(winter, a.pun_mw["winter"], a.pun_mw["summer"]) + a.unmodeled_mw
+    stressed = pd.DataFrame({
+        "hour": d.index.hour, "weather_date": str(day.date()), "year": year,
+        "renewables_gw": d["renewables_mw"].to_numpy() / 1000,
+        "firm_other_gw": firm / 1000, "thermal_gw": thermal / 1000,
+        "battery_gw": d["discharge_mw"].to_numpy() / 1000,
+        "charging_gw": d["charge_mw"].to_numpy() / 1000,
+        "load_gw": d["load_mw"].to_numpy() / 1000,
+        "load_plus_reserve_gw": (d["load_mw"].to_numpy() + a.reserve_mw) / 1000,
+        "shortfall_gw": np.maximum(-d["margin_mw"].to_numpy(), 0.0) / 1000})
+
+    cal = (h.groupby([h.index.month, h.index.hour])["eue_mw"].sum() / n_years).rename("eue_mwh")
+    calendar = cal.rename_axis(["month", "hour"]).reset_index().assign(year=year)
+
+    rows = []
+    for y in range(a.reference_year, year + 1):
+        xy = build_inputs(y, demand_scenario, supply_scenario, a, cache)
+        need = hourly_need(prof, xy, a)
+        summer = need[need.index.month.isin([7, 8])]
+        net = (summer["load_mw"] - summer["renewables_mw"]) / 1000
+        for hr, v in net.groupby(net.index.hour).mean().items():
+            rows.append({"year": y, "hour": hr, "net_load_gw": v})
+    return {"adequacy_stressed_day": stressed, "adequacy_risk_calendar": calendar,
+            "adequacy_net_load_summer": pd.DataFrame(rows)}
 
 
 def load_results(name: str) -> pd.DataFrame:

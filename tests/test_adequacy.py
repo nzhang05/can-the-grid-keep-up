@@ -106,3 +106,23 @@ def test_results_files_have_every_scenario_pair():
     assert (s["lole"] >= 0).all() and s["winter_share"].between(0, 1).all()
     cfg = copy.deepcopy(config.assumptions())
     assert s["year"].max() == cfg["horizon"]["end_year"]
+
+
+def test_story_charts_build_from_saved_results():
+    from gridkeepup import charts
+    if ad.load_results("adequacy_stressed_day").empty:
+        pytest.skip("run `gridkeepup adequacy` first")
+    for name in ("story_3_stressed_day", "story_4_evening_ramp", "story_5_risk_calendar",
+                 "story_6_gap"):
+        fig = charts.STORY_CHARTS[name]()
+        assert fig.data and any(ch.isdigit() for ch in fig.layout.title.text), name
+
+
+def test_stressed_day_supply_and_shortfall_are_consistent():
+    d = ad.load_results("adequacy_stressed_day")
+    if d.empty:
+        pytest.skip("run `gridkeepup adequacy` first")
+    supply = d[["renewables_gw", "firm_other_gw", "thermal_gw", "battery_gw"]].sum(axis=1)
+    gap = (d["load_plus_reserve_gw"] + d["charging_gw"] - supply).clip(lower=0)
+    assert (gap - d["shortfall_gw"]).abs().max() < 0.05
+    assert len(d) == 24 and d["shortfall_gw"].max() > 0

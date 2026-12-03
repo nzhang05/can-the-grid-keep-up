@@ -182,6 +182,21 @@ def cmd_chart(args: argparse.Namespace) -> int:
             "v1": ("v1_demand_scenarios.html", charts.v1_demand_scenarios),
             "v2": ("v2_supply_by_fuel.html", charts.v2_supply_by_fuel),
             "v3": ("v3_adequacy.html", charts.v3_adequacy)}
+    if args.name == "story":
+        try:
+            import kaleido  # noqa: F401
+            png = True
+        except ImportError:
+            png = False
+        for name, make in charts.STORY_CHARTS.items():
+            fig = make()
+            fig.write_html(OUTPUTS_DIR / f"{name}.html", include_plotlyjs="cdn")
+            if png:
+                fig.write_image(OUTPUTS_DIR / f"{name}.png", width=1100, height=600, scale=2)
+            print(f"wrote {OUTPUTS_DIR / name}.html" + (" and .png" if png else ""))
+        if not png:
+            print("PNG export needs kaleido: uv run --with kaleido gridkeepup chart story")
+        return 0
     name, make = figs[args.name]
     path = OUTPUTS_DIR / name
     make().write_html(path, include_plotlyjs="cdn")
@@ -206,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("derive").set_defaults(fn=cmd_derive)
     sub.add_parser("adequacy").set_defaults(fn=cmd_adequacy)
     chart = sub.add_parser("chart")
-    chart.add_argument("name", choices=["v0", "v1", "v2", "v3"])
+    chart.add_argument("name", choices=["v0", "v1", "v2", "v3", "story"])
     chart.set_defaults(fn=cmd_chart)
     args = parser.parse_args(argv)
     try:

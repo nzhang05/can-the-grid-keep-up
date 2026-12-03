@@ -13,15 +13,8 @@ st.markdown(
     "**v3: demand, supply and the hourly test.** Flexibility arrives in v4."
 )
 
-st.header("1. The queue")
-st.plotly_chart(charts.v0_queue_vs_peak(), width="stretch")
-st.caption(
-    "A queue request is not a data center: most requests are early-stage and many will "
-    "never connect."
-)
-
-st.header("2. How much is likely to connect")
-st.plotly_chart(charts.v1_demand_scenarios(), width="stretch")
+st.header("1. How much data center load is coming?")
+st.plotly_chart(charts.story_demand_funnel(), width="stretch")
 a = demand.DemandAssumptions.from_config()
 st.caption(
     f"Each ERCOT queue stage x a connection probability x the data center share "
@@ -29,9 +22,13 @@ st.caption(
     f"over {a.ramp_years:.0f} years; {a.peak_factor:.0%} of nameplate drawn at peak. "
     "Assumptions and sources: docs/demand-assumptions.md."
 )
-with st.expander("Scenario table"):
+with st.expander("Demand scenarios over time"):
+    st.plotly_chart(charts.v1_demand_scenarios(), width="stretch")
     st.dataframe(demand.project(a), hide_index=True, width="stretch")
-
+with st.expander("The queue vs Texas's record peak"):
+    st.plotly_chart(charts.v0_queue_vs_peak(), width="stretch")
+    st.caption("A queue request is not a data center: most requests are early-stage and many "
+               "will never connect.")
 with st.expander("Sources for the numbers above"):
     queue = manual.large_load_queue()
     st.dataframe(
@@ -44,39 +41,56 @@ with st.expander("Sources for the numbers above"):
     if n:
         st.warning(f"{n} hand-entered figures are not yet checked against the original slide.")
 
-st.header("3. Where the power would come from")
-st.plotly_chart(charts.v2_supply_by_fuel(), width="stretch")
+st.header("2. What gets built")
+st.plotly_chart(charts.story_supply_bridge(), width="stretch")
 st.caption(
     "Today's ERCOT fleet (EIA-860M, Oct 2026) minus announced retirements, plus planned "
     "projects weighted by their chance of being built: EIA-860M to 2027, ERCOT's queue from "
     "2028, timed by how long ERCOT projects have historically taken to come online. Queue "
     "wind and solar not yet under construction are cut by 0 / 50 / 100% (high / mid / low) "
-    "for the end of federal tax credits. The model does not cap yearly build rates: mid adds "
-    "21-27 GW a year in 2028-2030 vs ERCOT's record 15.3 GW (2025). Gas not yet committed "
-    "can't come online before 2032 (turbine backlog). Installed GW, not what "
-    "each fuel delivers at peak (v3). Assumptions: docs/supply-assumptions.md."
+    "for the end of federal tax credits. Gas not yet committed can't come online before 2032 "
+    "(turbine backlog). The model does not cap yearly build rates: mid adds 21-27 GW a year "
+    "in 2028-2030 vs ERCOT's record 15.3 GW (2025). Installed GW, not what each fuel delivers "
+    "at peak. Assumptions: docs/supply-assumptions.md."
 )
-with st.expander("Capacity by scenario"):
+with st.expander("Capacity by fuel and scenario over time"):
+    st.plotly_chart(charts.v2_supply_by_fuel(), width="stretch")
     st.dataframe(supply.totals(supply.project()), width="stretch")
 
-st.header("4. Can the grid keep up, hour by hour?")
 summary = adequacy.load_results("adequacy_summary")
 if summary.empty:
     st.info("Run `uv run gridkeepup adequacy` to produce the hourly results.")
-else:
+    st.stop()
+
+st.header("3. Hour by hour: why installed GW isn't enough")
+st.plotly_chart(charts.story_stressed_day(), width="stretch")
+st.caption(
+    "The ordinary day with the most expected unserved energy in the final year (mid case), "
+    "replayed hour by hour. Gas, coal and nuclear are shown at their expected availability "
+    "after random and storm outages; batteries discharge in the tightest hours and run out."
+)
+st.plotly_chart(charts.story_evening_ramp(), width="stretch")
+st.caption(
+    "Solar pushes midday net load down and the evening peak up: the gap that gas, coal, "
+    "nuclear and batteries must fill each summer evening grows every year."
+)
+
+st.header("4. How short, and when")
+st.plotly_chart(charts.story_gap(), width="stretch")
+st.caption(
+    "Every hour of seven weather years (2019-2025), replayed on each future year's grid: "
+    "load scaled to today and grown, plus new data centers; wind and solar from each "
+    "hour's weather; batteries shaving the tightest hours; gas, coal and nuclear plants "
+    "failing at random at their forced outage rates, with extra outages in winter storms. "
+    "A Uri-like storm is weighted at its 2% yearly chance. A calibration term (5.75 GW of "
+    "resources the model can't see) makes the model match ERCOT's 2019-2025 emergency "
+    "record. Assumptions: docs/adequacy-assumptions.md."
+)
+st.plotly_chart(charts.story_risk_calendar(), width="stretch")
+with st.expander("Expected outage events and headroom, every scenario"):
     st.plotly_chart(charts.v3_adequacy(summary), width="stretch")
-    st.caption(
-        "Every hour of seven weather years (2019-2025), replayed on each future year's grid: "
-        "load scaled to today and grown, plus new data centers; wind and solar from each "
-        "hour's weather; batteries shaving the tightest hours; gas, coal and nuclear plants "
-        "failing at random at their forced outage rates, with extra outages in winter storms. "
-        "A Uri-like storm is weighted at its 2% yearly chance. A calibration term (5.75 GW of "
-        "resources the model can't see) makes the model match ERCOT's 2019-2025 emergency "
-        "record. Assumptions: docs/adequacy-assumptions.md."
-    )
     room = adequacy.load_results("adequacy_headroom")
     if not room.empty:
-        st.subheader("How much round-the-clock load fits at the standard?")
         st.caption("GW of flat load the grid could add (+) or would need to drop in risky "
                    "hours (-) to reach 0.1 loss-of-load events a year.")
         st.dataframe(room.pivot_table(index=["demand", "supply"], columns="year",

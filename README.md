@@ -36,11 +36,26 @@ uv run gridkeepup crosscheck  # v1 vs Epoch AI's Texas data centers
 uv run gridkeepup supply      # v2 capacity by fuel and year
 uv run gridkeepup adequacy    # v3 hourly test (about 2 minutes)
 uv run gridkeepup chart v1    # writes outputs/v1_demand_scenarios.html
+uv run --with kaleido gridkeepup chart story   # the six story charts, HTML + PNG
 uv run streamlit run app/streamlit_app.py
 ```
 
 Get an EIA API key (free, instant) at <https://www.eia.gov/opendata/register.php>.
 Your `.env` file is git-ignored, so the key never leaves your machine.
+
+## The story in six charts
+
+| # | Chart | Finding (mid case) |
+| --- | --- | --- |
+| 1 | Demand funnel | 506 GW of large-load requests; about 12 GW draws at the 2030 summer peak |
+| 2 | Supply bridge | 176 GW installed today to 273 GW in 2030, mostly batteries and solar; gas only +6 GW |
+| 3 | A day on the 2030 grid | An Elliott-like cold day comes up short for 11 hours as batteries run out |
+| 4 | Evening ramp | What gas, coal, nuclear and batteries must pick up each summer evening grows from 40 to 59 GW |
+| 5 | Risk calendar | 96% of expected unserved energy is in winter storms, the rest on late-summer nights |
+| 6 | The gap | 2-3 GW short of Texas's reliability standard through 2028, about 10 GW by 2030 |
+
+All six are drawn from `data/derived/` (committed), so they need no raw data: `src/gridkeepup/charts.py`
+(`STORY_CHARTS`), shown on the dashboard.
 
 ## Data
 

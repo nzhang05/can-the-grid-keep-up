@@ -89,24 +89,35 @@ What it says:
   (~20 hours a year in 2030) already removes most ordinary-weather risk; with less load
   flexible, doubling the budget changes nothing.
 
-## What it's worth (2030)
+## What it's worth (2030): for the grid, and for the operator
 
-| Scenario | Flexible GW | Shortfall closed | Peakers avoided | $M/yr at $288 | $M/yr at $340 | $/kW-yr of flexible load | Hours with cuts |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 3% | 0.4 | 0.2 | 0.2 | 62 | 73 | 177 | 28 |
-| 6.5% | 0.8 | 0.6 | 0.6 | 186 | 219 | 245 | 28 |
-| 15% | 1.8 | 1.6 | 1.7 | 496 | 585 | 283 | 28 |
-| 50% | 5.8 | 5.3 | 5.8 | 1,673 | 1,975 | 286 | 28 |
-| 100% | 11.7 | 8.8 | 9.6 | 2,775 | 3,276 | 238 | 32 |
+| Scenario | Flexible GW | Shortfall closed | Peakers avoided | System value, $M/yr at $288 | at $340 | System value per flexible kW, $/kW-yr | Operator: power not bought, at most $M/yr | Hours with cuts |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 3% | 0.4 | 0.2 | 0.2 | 62 | 73 | 177 | 48 | 28 |
+| 6.5% | 0.8 | 0.6 | 0.6 | 186 | 219 | 245 | 101 | 28 |
+| 15% | 1.8 | 1.6 | 1.7 | 496 | 585 | 283 | 210 | 28 |
+| 50% | 5.8 | 5.3 | 5.8 | 1,673 | 1,975 | 286 | 556 | 28 |
+| 100% | 11.7 | 8.8 | 9.6 | 2,775 | 3,276 | 238 | 971 | 32 |
 
-How it is computed: shortfall closed (capped at the gap) / (1 - 9.2% peaker outage rate) = GW
-of gas peakers avoided; x the Brattle / S&L 2026 ERCOT CONE for a frame CT entering in 2030
-($288/kW-year level-real in 2026 dollars; $340 assuming constant nominal revenues over 20
-years). 8.8 GW x $288 = $2.53 billion; the gross-up for peaker outages makes it $2.78 billion.
-"Per kW of flexible load" divides that saving by the flexible MW: comparable to what a demand
-response capacity payment could be worth. It is a capacity value, not an energy price, and
-does not include what stepping down costs the data center (lost compute, backup fuel,
-emissions).
+**System value** is an estimated annual opportunity, not guaranteed savings. Shortfall closed
+(capped at the gap) / (1 - 9.2% peaker outage rate) = GW of gas peakers avoided; x the
+Brattle / S&L 2026 ERCOT CONE for a frame CT entering in 2030 ($288/kW-year level-real in 2026
+dollars; $340 assuming constant nominal revenues over 20 years). 8.8 GW x $288 = $2.53
+billion; the gross-up for peaker outages makes it $2.78 billion. It is only real if ERCOT and
+developers actually build less because the flexibility is dependable. ERCOT has no capacity
+payment, so the value reaches consumers through lower scarcity prices and fewer new plants.
+
+**What the operator captures** is a separate, smaller question:
+
+1. Power it does not buy while stepped down. Upper bound: every curtailed MWh at the
+   $5,000/MWh price cap (HCAP; PUCT 16 TAC 25.505), the column above. Real prices in most of
+   those hours are lower.
+2. Payments from ERCOT demand-response or ancillary services, or a contract with a utility.
+   Not estimated.
+3. A faster or larger grid connection in exchange for being curtailable. Often worth the most
+   to a developer; not priced.
+
+Not counted: what stepping down costs the operator (lost compute, backup fuel, emissions).
 
 ## How it works
 

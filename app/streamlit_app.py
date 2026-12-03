@@ -15,9 +15,11 @@ STAGES = config.assumptions()["demand"]["stages"]
 REVIEWED_GW = sum(float(s["gw"]) for s in STAGES
                   if "Batch Zero" in s["name"] or s["name"] == "Excluded")
 LOLE_NOTE = (
-    "A loss-of-load event is a day when ERCOT would have to order rotating outages. "
-    "0.6 expected events a year means about six such days per decade on average over the "
-    "weather years modelled; it is not a 60% chance of blackouts in a given year."
+    "The model counts a loss-of-load event as a day on which supply falls short of load plus "
+    "reserves at least once (the usual LOLE convention), so 0.62 expected events a year is "
+    "about 6.2 expected event-days per decade. It is a frequency, not a probability of "
+    "blackouts, and on its own says nothing about how long or deep events are; section 4 "
+    "reports those separately."
 )
 
 
@@ -38,6 +40,7 @@ def _intro() -> None:
     summ = adequacy.load_results("adequacy_summary")
     head = adequacy.load_results("adequacy_headroom")
     flex = adequacy.load_results("flex_share")
+    wx = adequacy.load_results("validation_weather")
 
     st.title(f"About {dc_end['peak_gw']:.0f} GW of new data centers are likely to plug into "
              f"Texas's grid by {year}. Can it keep up?")
@@ -67,15 +70,23 @@ def _intro() -> None:
     c2.metric("Large-load requests ERCOT reviewed", f"{REVIEWED_GW:,.0f} GW",
               f"{REVIEWED_GW / peak_gw:.1f}x Texas's record peak (Sep 2026)",
               delta_color="off", delta_arrow="off")
-    c3.metric(f"Expected loss-of-load events, {year}", f"{mid['lole']:.2f} a year",
-              f"standard: {A.standard} a year", delta_color="off", delta_arrow="off")
+    rng = wx[(wx["demand"] == "mid") & (wx["supply"] == "mid") & (wx["year"] == year)] \
+        if not wx.empty else wx
+    rng_text = (f"range {rng['lole_p05'].iloc[0]:.2f}-{rng['lole_p95'].iloc[0]:.2f} across "
+                f"weather samples; standard {A.standard}") if len(rng) else f"standard {A.standard}"
+    c3.metric(f"Expected loss-of-load events, {year}", f"{mid['lole']:.2f} a year", rng_text,
+              delta_color="off", delta_arrow="off")
     if hl is not None:
         c4.metric(f"If half of new data centers step down, {year}",
                   short_or_spare(hl["headroom_gw"]),
                   f"instead of {-gap['headroom_gw']:.1f} GW short",
                   delta_color="off", delta_arrow="off")
     st.caption(
-        f"Mid case. {LOLE_NOTE} Built from public data (ERCOT, EIA, LBNL, NERC) and replayed "
+        f"Mid case. {LOLE_NOTE} The range comes from resampling the seven weather years: it "
+        "shows how much the result depends on which weather is in the sample, not a full "
+        "confidence interval (it leaves out uncertainty in construction, fuel supply, "
+        "transmission and future extreme weather). Built from public data (ERCOT, EIA, LBNL, "
+        "NERC) and replayed "
         "on the real 2019-2025 weather, including Winter Storm Uri. Every assumption is "
         f"documented and the code is open: [GitHub]({REPO})."
     )
@@ -170,27 +181,42 @@ st.caption(
     f"shown below. [Assumptions]({DOCS}/adequacy-assumptions.md)."
 )
 
-st.subheader("Texas's standard has three parts")
+st.subheader("Reliability in five numbers")
 mm = mid_mid(summary)
 if "p_duration" in mm:
     tol = A.exceedance_tolerance
+
+    def mark(bad: bool) -> str:
+        return " ✗" if bad else " ✓"
+
+    per_hour = (mm["eue_gwh"] * 1000 / mm["lolh"]).where(mm["lolh"] > 0)
     t = pd.DataFrame({
-        "Frequency: expected loss-of-load events a year (limit 0.1)":
-            [f"{v:.2f} {'✗' if v > A.standard else '✓'}" for v in mm["lole"]],
-        f"Duration: chance an event lasts {A.duration_hours}+ hours (limit {tol:.0%})":
-            [f"{v:.2%} {'✗' if v > tol else '✓'}" for v in mm["p_duration"]],
-        "Magnitude: chance load shed exceeds what can be safely rotated "
-        f"(limit {tol:.0%})": [f"{v:.2%} {'✗' if v > tol else '✓'}" for v in mm["p_magnitude"]],
+        "How often: expected loss-of-load events a year (standard: 0.1 or less)":
+            [f"{v:.2f}{mark(v > A.standard)}" for v in mm["lole"]],
+        "How long in total: expected hours short a year":
+            [f"{v:.1f}" for v in mm["lolh"]],
+        f"Prolonged: chance of an event lasting {A.duration_hours}+ hours "
+        f"(standard: {tol:.0%} or less)":
+            [f"{v:.2%}{mark(v > tol)}" for v in mm["p_duration"]],
+        "How deep: expected load shed, GWh a year (average MW when short)":
+            [f"{e:.0f} ({m:,.0f} MW)" for e, m in zip(mm["eue_gwh"], per_hour.fillna(0),
+                                                      strict=True)],
+        "Too deep to rotate: chance shed exceeds what can be safely rotated "
+        f"(standard: {tol:.0%} or less)":
+            [f"{v:.2%}{mark(v > tol)}" for v in mm["p_magnitude"]],
     }, index=mm["year"].astype(str)).T
     st.dataframe(t, width="stretch")
     st.caption(
-        "Mid case. 16 TAC 25.508 requires all three. The rotatable amount follows ERCOT's method "
+        "Mid case, expected values over the weather years with a Uri-like storm at 2% a year. "
+        "Texas's standard (16 TAC 25.508) has three tests, marked ✓/✗: frequency, duration "
+        "and magnitude. The rotatable amount follows ERCOT's method "
         f"({A.magnitude_share:.0%} of the 75th-percentile winter base load"
         + (f": {mm['magnitude_mw'].min() / 1000:.1f}-{mm['magnitude_mw'].max() / 1000:.1f} GW "
            "here" if "magnitude_mw" in mm else "")
-        + "). The model assumes plant outages hold for the length of an event. The "
-        "firm-capacity gap above is measured against the frequency limit only; the duration "
-        "limit, driven by long winter storms, is failed by a wider margin."
+        + "). Load shed is counted down to the 1.5 GW reserve ERCOT protects. The model assumes "
+        "plant outages hold for the length of an event. The firm-capacity gap above is measured "
+        "against the frequency test only; the duration test, driven by long winter storms, is "
+        "failed by a wider margin."
     )
 st.plotly_chart(charts.story_risk_calendar(), width="stretch")
 
@@ -298,31 +324,43 @@ if not flex.empty:
 
     last = flex[(flex["year"] == flex["year"].max()) & (flex["flexible_share"] > 0)]
     yr = int(flex["year"].max())
-    st.markdown(f"**What it's worth in {yr}.** Each GW of shortfall closed is gas peakers Texas "
-                "doesn't have to build:")
+    st.markdown(
+        f"**What it's worth in {yr}: for the grid, and for the operator.** The system value is "
+        "the cost of the gas peakers that would otherwise be needed to close the same gap. "
+        "The operator only captures part of it."
+    )
     v = pd.DataFrame({
         "Scenario": last["label"],
         "Flexible load (GW)": last["flexible_gw"].round(1),
         "Shortfall closed (GW)": last["gap_closed_gw"].round(1),
         "Peakers avoided (GW)": last["peakers_avoided_gw"].round(1),
-        f"Avoided cost at ${F.peaker_cost_kw_year:.0f}/kW-yr ($M/yr)":
+        f"System value at ${F.peaker_cost_kw_year:.0f}/kW-yr ($M/yr)":
             last["peaker_cost_musd"].round(0),
         f"At ${F.peaker_cost_kw_year_high:.0f}/kW-yr ($M/yr)":
             last["peaker_cost_high_musd"].round(0),
-        "Per kW of flexible load ($/kW-yr)": last["value_usd_kw_year"].round(0),
+        "System value per flexible kW ($/kW-yr)": last["value_usd_kw_year"].round(0),
+        "Operator: power not bought, at most ($M/yr)": [
+            round(adequacy.operator_scarcity_value_musd(m, F)) for m in last["curtailed_mwh"]],
         "Hours with cuts": last["curtailed_hours"].round(0),
         "Energy cut (GWh)": (last["curtailed_mwh"] / 1000).round(0),
     })
     st.dataframe(v, hide_index=True, width="stretch")
     st.caption(
-        "A capacity value, not an energy price: the cost of the gas peakers that would close "
-        "the same gap (Brattle / S&L 2026 ERCOT CONE study, frame CT for 2030 entry: "
-        f"${F.peaker_cost_kw_year:.0f}/kW-year level-real; ${F.peaker_cost_kw_year_high:.0f} "
-        "assuming constant nominal revenues). A peaker is out of service about 9% of the time, "
-        "so each GW of firm capacity takes about 1.1 GW of peakers. 'Per kW of flexible load' "
-        "is what that saving is worth per kW that can step down, comparable to a demand "
-        "response capacity payment. Not modelled: what stepping down costs the data center "
-        "(lost compute, backup fuel, emissions)."
+        "**System value** is an estimated annual opportunity, not guaranteed savings: the "
+        "annualized cost of the gas peakers (Brattle / S&L 2026 ERCOT CONE, frame CT for 2030 "
+        f"entry: ${F.peaker_cost_kw_year:.0f}/kW-year level-real, "
+        f"${F.peaker_cost_kw_year_high:.0f} with constant nominal revenues) that would close the "
+        "same gap, with about 1.1 GW of peakers per firm GW because peakers break down about 9% "
+        "of the time. It is only real if ERCOT and developers actually build less because the "
+        "flexibility is dependable. In ERCOT's energy-only market there is no capacity payment, "
+        "so it reaches consumers through lower scarcity prices and less need for new plants.\n\n"
+        "**What the operator captures**: (1) power it doesn't buy while stepped down, at most "
+        f"the ${F.price_cap_usd_mwh:,.0f}/MWh price cap on every curtailed MWh (the column above; "
+        "usually far less); (2) payments from ERCOT demand-response or ancillary services, or a "
+        "contract with a utility, not estimated here; (3) a faster or larger grid connection in "
+        "exchange for being curtailable, often worth the most to a developer but not priced "
+        "here. Not counted: what stepping down costs the operator (lost compute, backup fuel, "
+        "emissions)."
     )
     with st.expander("Where each scenario comes from"):
         st.dataframe(pd.DataFrame(F.shares).rename(columns={

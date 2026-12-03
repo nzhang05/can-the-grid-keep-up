@@ -257,3 +257,7 @@ flexibility:              # v4 (proposed 2026-12-03, revised after review): data
   # more CT nameplate: 1 / (1 - forced outage rate), with the model's default outage rate.
   peaker_cost_kw_year: 288
   peaker_cost_kw_year_high: 340
+  # What a data center operator could capture itself in ERCOT's energy-only market: not buying
+  # power in the hours it steps down. Upper bound: every curtailed MWh priced at the
+  # real-time offer cap (HCAP, $5,000/MWh since 2022; PUCT, 16 TAC 25.505).
+  price_cap_usd_mwh: 5000

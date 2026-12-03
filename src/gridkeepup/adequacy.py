@@ -844,6 +844,7 @@ class FlexAssumptions:
     curve_rates: tuple[float, ...]
     peaker_cost_kw_year: float
     peaker_cost_kw_year_high: float = 340.0
+    price_cap_usd_mwh: float = 5000.0
     shares: tuple[dict, ...] = ()
     headline_share: float = 0.5
     share_rate: float = 0.01
@@ -858,7 +859,8 @@ class FlexAssumptions:
                    tuple(float(r) for r in f.get("curve_rates", ())),
                    float(f["peaker_cost_kw_year"]),
                    float(f.get("peaker_cost_kw_year_high", f["peaker_cost_kw_year"])),
-                   shares, float(f.get("headline_share", 0.5)), float(f.get("share_rate", 0.01)))
+                   float(f.get("price_cap_usd_mwh", 5000)), shares,
+                   float(f.get("headline_share", 0.5)), float(f.get("share_rate", 0.01)))
 
     def label(self, share: float) -> str:
         for x in self.shares:
@@ -913,6 +915,13 @@ def flex_value(no_flex_headroom_gw: float, flex_headroom_gw: float, flexible_gw:
     return {"gap_closed_gw": covered, "peakers_avoided_gw": peakers_gw,
             "peaker_cost_musd": cost / 1e6, "peaker_cost_high_musd": cost_high / 1e6,
             "value_usd_kw_year": cost / (flexible_gw * 1e6) if flexible_gw > 0 else float("nan")}
+
+
+def operator_scarcity_value_musd(curtailed_mwh: float, f: FlexAssumptions) -> float:
+    """Upper bound on what the operator itself saves by not buying power while stepped down:
+    every curtailed MWh at ERCOT's price cap ($M a year). Real prices in those hours are lower
+    unless the system is in scarcity, so this is a ceiling."""
+    return curtailed_mwh * f.price_cap_usd_mwh / 1e6
 
 
 def write_flex_results(years=None) -> dict[str, pd.DataFrame]:

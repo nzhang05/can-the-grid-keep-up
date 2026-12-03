@@ -56,11 +56,22 @@ What it says:
 
 ## Terminology
 
-A **loss-of-load event** is a day when available supply falls short of load plus 1,500 MW of
-reserves, the point where ERCOT orders rotating outages (EEA3). **LOLE** is the expected number
-of such days a year, averaged over the weather years. 0.62 means about six such days per decade
-on average; it is not a 62% chance of blackouts in a given year, and not every event would
-reach customers.
+A **loss-of-load event** is counted as a day on which available supply falls short of load
+plus 1,500 MW of reserves at least once, the point where ERCOT orders rotating outages (EEA3).
+**LOLE** is the expected number of such event-days a year over the weather years (the usual
+convention: each day's highest hourly chance, summed). 0.62 means about 6.2 expected
+event-days per decade. It is a frequency, not a probability of blackouts, and says nothing on
+its own about how long or deep events are, so the model reports five numbers:
+
+| Mid case | 2026 | 2027 | 2028 | 2029 | 2030 |
+| --- | --- | --- | --- | --- | --- |
+| How often: LOLE, events a year (standard 0.1) | 0.14 | 0.29 | 0.18 | 0.37 | 0.62 |
+| How long in total: expected hours short a year (LOLH) | 1.1 | 2.3 | 1.7 | 3.7 | 4.9 |
+| Prolonged: chance of an event lasting 12+ hours (standard 1%) | 0.71% | 5.65% | 4.94% | 13.82% | 16.09% |
+| How deep: expected load shed, GWh a year (average MW when short) | 5 (4,800) | 8 (3,600) | 7 (3,900) | 15 (4,000) | 30 (6,100) |
+| Too deep to rotate: chance shed exceeds the rotatable amount (standard 1%) | 0.18% | 1.03% | 0.52% | 1.98% | 2.00% |
+
+Load shed is counted down to the 1.5 GW reserve ERCOT protects.
 
 ## All three parts of the Texas standard (added after review)
 

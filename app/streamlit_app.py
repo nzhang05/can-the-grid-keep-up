@@ -149,10 +149,47 @@ with st.expander("Expected outage events and headroom, every scenario"):
 flex = adequacy.load_results("flex_by_year")
 if not flex.empty:
     st.header("5. What if data centers could pause?")
+    fa = adequacy.FlexAssumptions.from_config()
+    hours = flex[flex["rate"] > 0].groupby("rate")["curtailed_hours"]
+    lo_rate, hi_rate = min(fa.rates), max(fa.rates)
+    st.markdown(
+        "Section 4 treated data centers like any other load: always on. But unlike a "
+        "hospital or a home, many can **cut what they draw from the grid for a few hours** "
+        "when power runs short, without shutting down:"
+    )
+    w1, w2, w3 = st.columns(3)
+    w1.markdown(
+        "**Hold work that can wait.** Training AI models, batch jobs and video processing "
+        "can be slowed or rescheduled. Field trials have cut a GPU cluster's power by 25% "
+        "for three hours, and by up to 40%, while urgent work kept running."
+    )
+    w2.markdown(
+        "**Move work elsewhere.** Requests that can't wait, like chatbot answers, can be "
+        "sent to data centers in other regions where power is plentiful."
+    )
+    w3.markdown(
+        "**Switch to backup power.** Data centers already have on-site generators. Running "
+        "them keeps the computers on while taking the load off the grid."
+    )
+    st.markdown(
+        "**Why it matters in Texas.** Since 2025, state law (SB 6) requires new loads of "
+        "75 MW or more to accept being cut in a grid emergency, and lets ERCOT ask sites with "
+        "backup generators to switch to them. Elsewhere, Google has signed 1 GW of such "
+        "agreements with US utilities.\n\n"
+        "**What the model assumes.** New data centers (connected from 2026) step down in the "
+        "hours with the highest outage risk, after batteries, within a yearly budget: "
+        f"{lo_rate * 100:g}% to {hi_rate * 100:g}% of their yearly energy. At "
+        f"{hi_rate * 100:g}%, that is at most {hi_rate * 8760:.0f} hours a year at full cut; "
+        f"in practice partial cuts spread over about {hours.min().min():.0f}-"
+        f"{hours.max().max():.0f} hours a year. Tight days are forecast a day or more ahead, "
+        "so cuts are planned, not sudden."
+    )
     st.plotly_chart(charts.story_flex_risk(flex), width="stretch")
     st.plotly_chart(charts.story_flex_gap(flex), width="stretch")
     last = flex[flex["year"] == flex["year"].max()]
     rows = last[last["rate"] > 0].sort_values("rate")
+    st.markdown(f"**What it's worth.** Each GW of shortfall closed is a gas peaker Texas "
+                f"doesn't have to build ({int(last['year'].iloc[0])}):")
     cols = st.columns(len(rows))
     for col, (_, r) in zip(cols, rows.iterrows(), strict=True):
         col.metric(f"Pause up to {r['rate'] * 100:g}% in {int(r['year'])}",
@@ -162,9 +199,36 @@ if not flex.empty:
                     f"{r['curtailed_mwh'] / 1000:,.0f} GWh curtailed a year: worth "
                     f"${r['break_even_usd_mwh']:,.0f} per MWh not used (ERCOT's price cap is "
                     "$5,000/MWh).")
+    share = adequacy.load_results("flex_share")
+    with st.expander("How realistic is this? What if only some data centers can pause"):
+        st.markdown(
+            "The charts above assume **all** new data center load can step down. That is the "
+            "optimistic end. Most AI capacity now answers user requests in real time "
+            "(inference), which can't simply wait: Ember (2026) estimates about 87% of 2030 "
+            "data center capacity is latency-sensitive. Backup generators are the bigger "
+            "lever, but they have permit and fuel limits, especially in a multi-day winter "
+            "storm. Data centers also promise customers near-perfect uptime, so flexibility "
+            "has to be written into contracts."
+        )
+        if not share.empty:
+            t = share.pivot_table(index="flexible_share", columns="year",
+                                  values="headroom_gw")
+            none = share.groupby("year")["no_flex_headroom_gw"].first()
+            t.loc[0.0] = none
+            t = t.sort_index()
+            t.index = ["None" if x == 0 else f"{x:.0%}" for x in t.index]
+            t.index.name = "Share of new data center load that can step down"
+            st.markdown(f"Firm capacity short (-) or spare (+), GW, with up to "
+                        f"{share['rate'].iloc[0] * 100:g}% of the year:")
+            st.dataframe(t.style.format("{:+.1f}"), width="stretch")
+            st.caption(
+                "What matters is how many megawatts can come off, not for how many hours: "
+                "with a smaller flexible share, a bigger yearly budget barely helps. 15% is "
+                "roughly the share Ember considers shiftable."
+            )
     st.caption(
-        "New data centers (connected from 2026, as Texas's SB 6 requires for loads of 75 MW+) "
-        "pause in the riskiest hours, cutting at most the stated share of their yearly energy. "
-        "Peakers priced at ERCOT's 2026 cost of new entry ($288/kW-year, Brattle). "
-        "Assumptions: docs/flexibility-assumptions.md."
+        "Sources: Texas SB 6 (2025); EPRI DCFlex / Emerald AI field trials (Phoenix 2025, "
+        "London 2026); Google (Mar 2026); Ember, Data centres for grids (Oct 2026). Peakers "
+        "priced at ERCOT's 2026 cost of new entry ($288/kW-year, Brattle). Every assumption: "
+        "docs/flexibility-assumptions.md."
     )

@@ -207,6 +207,11 @@ def cmd_flex(_: argparse.Namespace) -> int:
         print(f"\n{int(c.year.iloc[0])} firm gap by curtailment rate and supply scenario, GW:")
         print(c.pivot_table(index="rate", columns="supply", values="headroom_gw").round(1)
               .to_string())
+        sh = out["flex_share"]
+        print(f"\nFirm gap if only part of new data center load is flexible "
+              f"(rate {sh.rate.iloc[0]:.0%}), GW:")
+        print(sh.pivot_table(index="flexible_share", columns="year", values="headroom_gw")
+              .round(1).to_string())
     print("\nwrote data/derived/flex_*.csv")
     return 0
 

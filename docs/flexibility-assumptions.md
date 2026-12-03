@@ -49,6 +49,31 @@ What it says:
   $14,000 per MWh not used: nearly three times ERCOT's $5,000/MWh price cap. At 0.5% the figures
   are 3.3 GW, $1.1 billion and about $8,400 per MWh.
 
+## How realistic is it?
+
+"Pausing" means cutting what a data center draws from the grid, not switching it off. There
+are three ways: hold work that can wait (AI training, batch jobs); move requests that can't wait
+(chatbot answers) to data centers in other regions; or run on-site backup generators. Field
+trials (EPRI DCFlex with Emerald AI, Phoenix 2025 and London 2026) cut a GPU cluster's power by
+25% for three hours and by up to 40% with urgent work still running. Google had signed 1 GW of
+data center demand response with US utilities by March 2026.
+
+The headline assumes all new data center load can step down, which is the optimistic end.
+Ember (Oct 2026) estimates about 87% of 2030 data center capacity runs latency-sensitive work
+such as inference, and finds backup generation a far bigger lever than shifting work. So the
+model also runs smaller flexible shares (1% budget, firm gap in GW):
+
+| Flexible share | 2026 | 2027 | 2028 | 2029 | 2030 |
+| --- | --- | --- | --- | --- | --- |
+| None | -1.3 | -3.1 | -1.9 | -5.2 | -8.8 |
+| 15% | -1.3 | -2.7 | -1.3 | -4.1 | -7.2 |
+| 50% | -1.1 | -2.1 | +0.2 | -1.3 | -3.5 |
+| 100% | -0.9 | -1.3 | +2.4 | +2.0 | +0.8 |
+
+What matters is how many megawatts can come off, not for how many hours: at 15% or 50%,
+doubling the budget to 2% changes nothing in 2030. A fair reading: flexibility closes the gap
+only if most new data centers can step down, and backup power is the likelier way they do.
+
 ## How it works
 
 The v3 hourly model, with one change: in each weather year, new data center load can come off in

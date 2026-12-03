@@ -22,6 +22,7 @@ LOLH (hours), EUE (unserved energy), and the tightest hour. All assumptions:
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -766,13 +767,17 @@ class FlexAssumptions:
     headline_rate: float
     curve_rates: tuple[float, ...]
     peaker_cost_kw_year: float
+    share_scenarios: tuple[float, ...] = (1.0,)
+    share_rate: float = 0.01
 
     @classmethod
     def from_config(cls, cfg: dict | None = None) -> FlexAssumptions:
         f = (cfg or config.assumptions())["flexibility"]
         return cls(float(f["flexible_share"]), tuple(float(r) for r in f["curtailment_rates"]),
                    float(f["headline_rate"]), tuple(float(r) for r in f["curve_rates"]),
-                   float(f["peaker_cost_kw_year"]))
+                   float(f["peaker_cost_kw_year"]),
+                   tuple(float(x) for x in f.get("share_scenarios", [1.0])),
+                   float(f.get("share_rate", 0.01)))
 
 
 def flex_run(year: int, rate: float, demand_scenario: str = "mid", supply_scenario: str = "mid",
@@ -834,8 +839,17 @@ def write_flex_results(years=None) -> dict[str, pd.DataFrame]:
          "headroom_gw": headroom(last, "mid", s, a, cache, flex_rate=r,
                                  flexible_share=f.flexible_share) / 1000}
         for s in ("low", "mid", "high") for r in f.curve_rates])
+    base_by_year = {int(r["year"]): r for r in rows if r["rate"] == 0}
+    share = pd.DataFrame([
+        {"year": y, "flexible_share": sh, "rate": f.share_rate,
+         **{k: v for k, v in flex_run(y, f.share_rate, a=a,
+                                      f=dataclasses.replace(f, flexible_share=sh),
+                                      cache=cache).items()
+            if k in ("lole", "lole_ordinary", "lole_rare", "headroom_gw", "curtailed_hours")},
+         "no_flex_headroom_gw": base_by_year[y]["headroom_gw"]}
+        for y in years for sh in f.share_scenarios])
     DERIVED_DIR.mkdir(parents=True, exist_ok=True)
-    out = {"flex_by_year": by_year, "flex_curve": curve}
+    out = {"flex_by_year": by_year, "flex_curve": curve, "flex_share": share}
     for name, df in out.items():
         df.round(4).to_csv(DERIVED_DIR / f"{name}.csv", index=False)
     return out

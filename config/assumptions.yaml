@@ -229,3 +229,7 @@ flexibility:              # v4 (proposed 2026-12-03): data centers that pause in
   # $288/kW-year (2026 dollars, level-real, 2030 entry). Perfect capacity needs more nameplate:
   # 1 / (1 - forced outage rate), using the model's default outage rate.
   peaker_cost_kw_year: 288
+  # Sensitivity: only part of new data center load can pause or switch to backup power
+  # (15% ~ Ember 2026's estimate of non-latency-sensitive capacity in 2030).
+  share_scenarios: [0.15, 0.5, 1.0]
+  share_rate: 0.01

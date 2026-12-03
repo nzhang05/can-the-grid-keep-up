@@ -170,6 +170,7 @@ Proposed 2026-12-03.
 | I4 | Firm gap with flexibility | Headroom (H16) with data centers flexible and the extra load firm: negative = firm capacity still missing | Separates what flexibility does from what still needs plants | `adequacy.headroom` | Proposed |
 | I5 | Peaker benchmark | `peaker_cost_kw_year` $288 (2026$, frame CT, 2030 entry), grossed up by 1 / (1 - 9.2%) for outages (H9 default) | Brattle / Sargent & Lundy 2026 ERCOT CONE study | config `flexibility` | Proposed |
 | I6 | Value per MWh | Gap closed (capped at the gap) x peaker cost / expected curtailed energy | A ceiling on what flexibility is worth; data centers' own cost of pausing is not modelled | `adequacy.flex_value` | Proposed |
+| I7 | Flexible-share sensitivity | `share_scenarios` 15%, 50%, 100% of new data center load at `share_rate` 1%, all years, mid case | Not all load can step down: Ember (Oct 2026) estimates ~87% of 2030 data center capacity is latency-sensitive (15% is roughly the shiftable rest); backup generation can add more | config `flexibility` | Proposed |
 
 ## G. Not yet decided
 

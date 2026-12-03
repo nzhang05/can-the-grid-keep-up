@@ -1,9 +1,16 @@
 """Can the grid keep up? Dashboard. Run: `uv run streamlit run app/streamlit_app.py`."""
 
-import pandas as pd
-import streamlit as st
+import sys
+from pathlib import Path
 
-from gridkeepup import adequacy, charts, config, demand, manual, supply
+# Always use the code in this repo, not a previously installed copy of the package (Streamlit
+# Cloud keeps the installed package between deploys when the version number doesn't change).
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+import pandas as pd  # noqa: E402
+import streamlit as st  # noqa: E402
+
+from gridkeepup import adequacy, charts, config, demand, manual, supply  # noqa: E402
 
 st.set_page_config(page_title="Can the grid keep up? Texas data centers vs ERCOT", layout="wide")
 

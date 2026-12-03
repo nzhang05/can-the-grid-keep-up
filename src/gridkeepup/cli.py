@@ -193,26 +193,37 @@ def cmd_flex(_: argparse.Namespace) -> int:
 
     from gridkeepup import adequacy
     out = adequacy.write_flex_results()
-    b, c = out["flex_by_year"], out["flex_curve"]
-    with pd.option_context("display.width", 160):
-        print("Mid case with new data centers flexible (rate = share of their energy curtailed):")
-        print(b.pivot_table(index="rate", columns="year", values="lole").round(3).to_string())
-        print("\nFirm capacity still missing to meet the standard, GW (negative = short):")
-        print(b.pivot_table(index="rate", columns="year", values="headroom_gw").round(1)
-              .to_string())
-        print("\nPeaker cost avoided ($M a year) and break-even value of curtailed energy ($/MWh):")
-        cols = ["year", "rate", "gap_closed_gw", "peaker_cost_musd", "curtailed_mwh",
-                "break_even_usd_mwh"]
-        print(b[b.rate > 0][cols].round(1).to_string(index=False))
-        print(f"\n{int(c.year.iloc[0])} firm gap by curtailment rate and supply scenario, GW:")
-        print(c.pivot_table(index="rate", columns="supply", values="headroom_gw").round(1)
-              .to_string())
-        sh = out["flex_share"]
-        print(f"\nFirm gap if only part of new data center load is flexible "
-              f"(rate {sh.rate.iloc[0]:.0%}), GW:")
+    sh, b = out["flex_share"], out["flex_by_year"]
+    with pd.option_context("display.width", 180):
+        print("Firm capacity short (-) or spare (+), GW, by share of new data center load that "
+              "can step down:")
         print(sh.pivot_table(index="flexible_share", columns="year", values="headroom_gw")
               .round(1).to_string())
+        print("\nExpected loss-of-load events a year (LOLE):")
+        print(sh.pivot_table(index="flexible_share", columns="year", values="lole")
+              .round(3).to_string())
+        last = sh[(sh.year == sh.year.max()) & (sh.flexible_share > 0)]
+        print("\nValue in the last year:")
+        print(last[["label", "flexible_gw", "gap_closed_gw", "peakers_avoided_gw",
+                    "peaker_cost_musd", "peaker_cost_high_musd", "value_usd_kw_year",
+                    "curtailed_hours", "curtailed_mwh"]].round(1).to_string(index=False))
+        print("\nAll new load flexible, by yearly curtailment budget: firm gap, GW")
+        print(b.pivot_table(index="rate", columns="year", values="headroom_gw").round(1)
+              .to_string())
     print("\nwrote data/derived/flex_*.csv")
+    return 0
+
+
+def cmd_validate(_: argparse.Namespace) -> int:
+    import pandas as pd
+
+    from gridkeepup import validation
+    out = validation.write_validation()
+    with pd.option_context("display.width", 180, "display.max_columns", 20):
+        for name, df in out.items():
+            print(f"\n{name}:")
+            print(df.round(3).to_string(index=False))
+    print("\nwrote data/derived/validation_*.csv")
     return 0
 
 
@@ -262,6 +273,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("derive").set_defaults(fn=cmd_derive)
     sub.add_parser("adequacy").set_defaults(fn=cmd_adequacy)
     sub.add_parser("flex").set_defaults(fn=cmd_flex)
+    sub.add_parser("validate").set_defaults(fn=cmd_validate)
     sub.add_parser("snapshot").set_defaults(fn=cmd_snapshot)
     chart = sub.add_parser("chart")
     chart.add_argument("name", choices=["v0", "v1", "v2", "v3", "story"])

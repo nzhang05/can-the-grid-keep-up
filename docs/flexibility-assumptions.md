@@ -1,118 +1,130 @@
 # Flexible data centers (v4)
 
-Status: **proposed 2026-12-03**, for review. Values live in
+Status: **proposed 2026-12-03, revised the same day after an external review.** Values live in
 [`config/assumptions.yaml`](../config/assumptions.yaml) under `flexibility`; every assumption is in
 the [register](assumptions.md) (section I). Run `uv run gridkeepup flex`; results are saved to
-`data/derived/flex_*.csv`.
+`data/derived/flex_share.csv` (main) and `flex_by_year.csv` (curtailment budgets).
+
+## What changed after review
+
+- **Ember attribution corrected.** The earlier text called 15% "roughly the share Ember
+  considers shiftable". Ember's actual estimate is **3%** of 2030 data center capacity available
+  for load shifting (6.5% before adjusting for ~48% utilisation). 15% is now labelled an
+  optimistic judgment.
+- **Scenarios are now by how much load can step down** (3%, 6.5%, 15%, 50%, 100%), not by
+  how many hours. The model showed that megawatts, not hours, are the constraint.
+- **Load shifting and backup generation are separated** in the scenario labels and sources.
+- **Value is shown as a capacity value** (peakers avoided, $ a year, $ per kW-year of flexible
+  load). The earlier "$ per MWh not used vs the $5,000 price cap" comparison divided an
+  annual capacity cost by a small amount of energy; it is dropped as misleading.
+- **"100% flexible" is no longer the headline.** It is labelled a theoretical maximum. The
+  headline is 50% (load shifting plus backup generators), with 3% as the load-shifting-only
+  case.
 
 ## The question
 
 v3 found the mid case short of Texas's reliability standard every year, by about 9 GW of firm
-capacity in 2030. v4 asks: if new data centers pause in the few riskiest hours of the year, how
-much of that gap closes, how many hours does it take, and what is it worth compared with
-building gas peakers?
+capacity in 2030. v4 asks: if part of new data center load can step down off the grid in the
+riskiest hours, how much of that gap closes, and what is it worth compared with building gas
+peakers?
+
+## Three ways to step down
+
+| Way | What it is | Evidence | Limits |
+| --- | --- | --- | --- |
+| Load shifting | Slow or reschedule work that can wait (AI training, batch jobs) | Field trials (EPRI DCFlex / Emerald AI, Phoenix 2025, London 2026): a GPU cluster cut power 25% for three hours, up to 40% | Most capacity serves users in real time. Ember (Oct 2026): 87% latency-sensitive; 3% of 2030 capacity available for shifting |
+| Moving work | Send requests to data centers in other regions | Operator practice | Needs spare capacity elsewhere; not modelled separately |
+| Backup generators | Run on-site generation; computers stay on, grid load drops | Ember's Texas example: two campuses (~5.6 GW) could relieve 0.55 GW by shifting vs up to 2.7 GW on on-site generation | Fuel, air permits, emissions, especially in a multi-day storm |
+
+Texas law: SB 6 (2025) requires new loads of 75 MW or more to be able to be curtailed during
+firm load shed, requires sites with backup generation covering at least half their load to
+disclose it, and lets ERCOT direct them to run it or curtail in an emergency. ERCOT is still
+writing the procedures (workshop Oct 2026). Google had contracted 1 GW of data center demand
+response with US utilities by March 2026.
+
+## Scenarios
+
+Share of new data center load (connected from 2026) that can step down, each with a budget of
+1% of its yearly energy (88 hours at full cut; rarely binding):
+
+| Scenario | Basis |
+| --- | --- |
+| 3%: load shifting (Ember) | Ember (Oct 2026): 3% of 2030 capacity available for load shifting, after ~48% utilisation |
+| 6.5%: load shifting, theoretical | Ember: 6.5% before the utilisation adjustment |
+| 15%: optimistic load shifting | Judgment: about all capacity not running latency-sensitive work |
+| 50%: load shifting + backup generators (headline) | Ember's Texas example (~58% together); SB 6 disclosure threshold for backup generation (50% of load) |
+| 100%: theoretical maximum | Upper bound, not a forecast |
 
 ## Result (mid case)
 
-Expected rotating-outage events a year (standard 0.1), split into ordinary weather and a
-Uri-like storm (weighted at its 2% yearly chance):
+Firm capacity missing (-) or to spare (+) against the 0.1 LOLE standard, GW:
 
-| Curtailment allowed | 2026 | 2027 | 2028 | 2029 | 2030 |
-| --- | --- | --- | --- | --- | --- |
-| None: ordinary + Uri-like | 0.05 + 0.09 | 0.19 + 0.10 | 0.08 + 0.10 | 0.27 + 0.10 | 0.50 + 0.12 |
-| 0.25% of the year | 0.04 + 0.09 | 0.05 + 0.10 | 0.00 + 0.10 | 0.01 + 0.10 | 0.01 + 0.12 |
-| 0.5% | 0.04 + 0.09 | 0.05 + 0.09 | 0.00 + 0.08 | 0.01 + 0.10 | 0.01 + 0.12 |
-| 1% | 0.04 + 0.09 | 0.05 + 0.09 | 0.00 + 0.06 | 0.01 + 0.07 | 0.01 + 0.08 |
-
-Firm capacity missing (-) or to spare (+) against the standard, GW:
-
-| Curtailment allowed | 2026 | 2027 | 2028 | 2029 | 2030 |
+| Share that can step down | 2026 | 2027 | 2028 | 2029 | 2030 |
 | --- | --- | --- | --- | --- | --- |
 | None | -1.3 | -3.1 | -1.9 | -5.2 | -8.8 |
-| 0.25% | -1.1 | -1.9 | -0.4 | -4.3 | -8.4 |
-| 0.5% | -0.9 | -1.3 | +1.2 | -2.3 | -5.4 |
-| 1% | -0.9 | -1.3 | +2.4 | +2.0 | +0.8 |
-
-What it says:
-
-- **Flexible data centers wipe out ordinary-weather risk.** Even at 0.25% (data centers pausing
-  in about 7 to 8 hours a year to 2029, 19 in 2030), ordinary-weather risk falls to 0.01
-  events a year or less from 2028.
-- **A Uri-like storm alone uses up the standard.** At its 2% yearly chance it adds 0.08 to 0.12
-  events a year on its own, whatever happens in ordinary weather. In such a storm the shortfall
-  is larger than all the new data center load, so pausing it helps only at the 1% level.
-- **At 1%, the mid case meets the standard from 2028 to 2030.** 2026-2027 stay about 1 GW short:
-  there are few new data centers yet, so there is little flexible load to pause.
-- **It is worth far more than it costs to provide.** In 2030, pausing up to 1% closes the whole
-  8.8 GW gap. Building gas peakers instead would cost about $2.8 billion a year. The data
-  centers would give up about 190 GWh a year (pausing in about 32 hours), so the flexibility is worth about
-  $14,000 per MWh not used: nearly three times ERCOT's $5,000/MWh price cap. At 0.5% the figures
-  are 3.3 GW, $1.1 billion and about $8,400 per MWh.
-
-## How realistic is it?
-
-"Pausing" means cutting what a data center draws from the grid, not switching it off. There
-are three ways: hold work that can wait (AI training, batch jobs); move requests that can't wait
-(chatbot answers) to data centers in other regions; or run on-site backup generators. Field
-trials (EPRI DCFlex with Emerald AI, Phoenix 2025 and London 2026) cut a GPU cluster's power by
-25% for three hours and by up to 40% with urgent work still running. Google had signed 1 GW of
-data center demand response with US utilities by March 2026.
-
-The headline assumes all new data center load can step down, which is the optimistic end.
-Ember (Oct 2026) estimates about 87% of 2030 data center capacity runs latency-sensitive work
-such as inference, and finds backup generation a far bigger lever than shifting work. So the
-model also runs smaller flexible shares (1% budget, firm gap in GW):
-
-| Flexible share | 2026 | 2027 | 2028 | 2029 | 2030 |
-| --- | --- | --- | --- | --- | --- |
-| None | -1.3 | -3.1 | -1.9 | -5.2 | -8.8 |
+| 3% | -1.3 | -3.1 | -1.7 | -4.8 | -8.6 |
+| 6.5% | -1.3 | -2.9 | -1.5 | -4.6 | -8.2 |
 | 15% | -1.3 | -2.7 | -1.3 | -4.1 | -7.2 |
 | 50% | -1.1 | -2.1 | +0.2 | -1.3 | -3.5 |
 | 100% | -0.9 | -1.3 | +2.4 | +2.0 | +0.8 |
 
-What matters is how many megawatts can come off, not for how many hours: at 15% or 50%,
-doubling the budget to 2% changes nothing in 2030. A fair reading: flexibility closes the gap
-only if most new data centers can step down, and backup power is the likelier way they do.
+Expected loss-of-load events a year (LOLE), ordinary weather + Uri-like storm:
+
+| Share | 2026 | 2027 | 2028 | 2029 | 2030 |
+| --- | --- | --- | --- | --- | --- |
+| None | 0.14 | 0.29 | 0.18 | 0.37 | 0.62 |
+| 3% | 0.14 | 0.28 | 0.17 | 0.36 | 0.58 |
+| 50% | 0.14 | 0.20 | 0.09 | 0.13 | 0.17 |
+| 100% | 0.13 | 0.14 | 0.07 | 0.07 | 0.09 |
+
+What it says:
+
+- **Load shifting alone barely helps.** At Ember's 3%, the 2030 gap shrinks from 8.8 to
+  8.6 GW.
+- **Backup generators are what could matter.** If half of new data center load can step down,
+  the 2030 gap falls to 3.5 GW and ordinary-weather risk from 0.50 to 0.07 events a year.
+- **A Uri-like storm alone still uses up most of the standard** (0.06-0.12 events a year on its
+  own): in such a storm the shortfall is larger than the flexible load.
+- **Megawatts, not hours, are the constraint.** With all new load flexible, a 0.25% budget
+  (~20 hours a year in 2030) already removes most ordinary-weather risk; with less load
+  flexible, doubling the budget changes nothing.
+
+## What it's worth (2030)
+
+| Scenario | Flexible GW | Shortfall closed | Peakers avoided | $M/yr at $288 | $M/yr at $340 | $/kW-yr of flexible load | Hours with cuts |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 3% | 0.4 | 0.2 | 0.2 | 62 | 73 | 177 | 28 |
+| 6.5% | 0.8 | 0.6 | 0.6 | 186 | 219 | 245 | 28 |
+| 15% | 1.8 | 1.6 | 1.7 | 496 | 585 | 283 | 28 |
+| 50% | 5.8 | 5.3 | 5.8 | 1,673 | 1,975 | 286 | 28 |
+| 100% | 11.7 | 8.8 | 9.6 | 2,775 | 3,276 | 238 | 32 |
+
+How it is computed: shortfall closed (capped at the gap) / (1 - 9.2% peaker outage rate) = GW
+of gas peakers avoided; x the Brattle / S&L 2026 ERCOT CONE for a frame CT entering in 2030
+($288/kW-year level-real in 2026 dollars; $340 assuming constant nominal revenues over 20
+years). 8.8 GW x $288 = $2.53 billion; the gross-up for peaker outages makes it $2.78 billion.
+"Per kW of flexible load" divides that saving by the flexible MW: comparable to what a demand
+response capacity payment could be worth. It is a capacity value, not an energy price, and
+does not include what stepping down costs the data center (lost compute, backup fuel,
+emissions).
 
 ## How it works
 
-The v3 hourly model, with one change: in each weather year, new data center load can come off in
-the riskiest hours.
+The v3 hourly model, with one change: in each weather year, after batteries, the flexible part
+of new data center load comes off in the hours where need most exceeds what plants cover with
+99.99% confidence, until its yearly budget runs out. The model knows each year's weather in
+advance (ERCOT forecasts tight days a day or more ahead), so this is an upper bound on how well
+cuts are targeted. The firm gap is the firm capacity still needed to reach 0.1 events a year
+with data centers flexible and any extra load firm.
 
-1. **Who is flexible.** All new data center load connected from 2026 (`flexible_share` 1.0).
-   Texas's SB 6 (2025) requires loads of 75 MW or more connecting from 2026 to accept
-   curtailment in firm load shed, and sets up a voluntary program where they ramp down or switch
-   to backup generation when ERCOT asks.
-2. **How much.** A budget: the share of that load's yearly energy (at full uptime) that may be
-   cut. Three levels, the ones Duke's Nicholas Institute used in "Rethinking Load Growth" (2025):
-   0.25%, 0.5% and 1% (22, 44 and 88 hours a year at full curtailment).
-3. **When.** After batteries, the hours where need most exceeds what plants can cover with high
-   confidence are cut first, until the budget runs out (the model knows the year's weather in
-   advance; ERCOT forecasts tight days a day or more ahead).
-4. **Firm gap.** The firm capacity (a perfectly reliable plant) still needed to reach 0.1
-   events a year, with data centers flexible.
-5. **Value.** Gap closed x ERCOT's 2026 cost of a new gas peaker ($288 per kW a year, Brattle /
-   Sargent & Lundy), grossed up for peaker outages (9.2%); divided by the energy the data
-   centers give up = the value per MWh not used.
-
-For comparison, Duke's study found 10 GW of new load could join ERCOT at 0.5% curtailment.
-This model asks a different question (closing a reliability gap rather than filling headroom
-against today's peak), so the numbers are not directly comparable.
-
-## Key inputs
-
-| Input | Value | Source |
-| --- | --- | --- |
-| Flexible share of new data center load | 100% | SB 6 (2025): loads of 75 MW+ connecting from 2026 |
-| Curtailment budgets | 0.25%, 0.5%, 1% of yearly energy | Duke Nicholas Institute, Rethinking Load Growth (2025) |
-| Peaker cost | $288 per kW a year (2026 dollars, 2030 entry) | Brattle / S&L, 2026 ERCOT CONE study |
-| Price cap for comparison | $5,000 per MWh | PUCT, 16 TAC 25.509 |
+The budget runs (`flex_by_year.csv`, all new load flexible, 0.25% / 0.5% / 1% of yearly energy,
+the levels in Duke's "Rethinking Load Growth", 2025): 2030 firm gap -8.4 / -5.4 / +0.8 GW.
 
 ## What this does not cover
 
-- What data centers actually lose when they pause (compute revenue, backup fuel, emissions):
-  the value per MWh is a ceiling on what flexibility is worth, not its cost.
+- What data centers lose when they step down (compute revenue, backup fuel, emissions).
 - Notice and duration limits on each event (the budget is yearly only).
 - Flexibility of existing large loads (crypto mining already curtails and is in the load
   history) and of other new large loads (about 10% of the queue).
-- Backup generators' permits and fuel limits during long storms.
+- Backup generators' permits and fuel limits during long storms; whether gas supply to them
+  holds in a Uri-like freeze.

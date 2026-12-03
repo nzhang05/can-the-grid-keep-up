@@ -1,6 +1,6 @@
 # Hourly adequacy (v3)
 
-Status: **decided 2026-12-02**. Values live in
+Status: **decided 2026-12-02**; terminology, the full three-part standard and validation added 2026-12-03 after an external review. Values live in
 [`config/assumptions.yaml`](../config/assumptions.yaml) under `adequacy`; every assumption is
 in the [register](assumptions.md) (section H). Values computed from data are recomputed by
 `uv run gridkeepup derive` ([derived-values.md](derived-values.md)). Run
@@ -53,6 +53,77 @@ What it says:
   consultant estimated 15 GW of perfect capacity needed in 2026, with a much higher load
   forecast than this model's.
   [ERCOT SAWG, Feb 2026](https://www.ercot.com/files/docs/2026/01/30/15.-260204-SAWG-presentation-to-WMS-v1.pdf)
+
+## Terminology
+
+A **loss-of-load event** is a day when available supply falls short of load plus 1,500 MW of
+reserves, the point where ERCOT orders rotating outages (EEA3). **LOLE** is the expected number
+of such days a year, averaged over the weather years. 0.62 means about six such days per decade
+on average; it is not a 62% chance of blackouts in a given year, and not every event would
+reach customers.
+
+## All three parts of the Texas standard (added after review)
+
+16 TAC 25.508(b) requires all three, the last two with a 1% exceedance tolerance:
+
+| Mid case | 2026 | 2027 | 2028 | 2029 | 2030 |
+| --- | --- | --- | --- | --- | --- |
+| Frequency: LOLE (limit 0.1) | 0.14 | 0.29 | 0.18 | 0.37 | 0.62 |
+| Duration: chance an event lasts 12+ hours (limit 1%) | 0.71% | 5.65% | 4.94% | 13.82% | 16.09% |
+| Magnitude: chance shed exceeds the rotatable amount (limit 1%) | 0.18% | 1.03% | 0.52% | 1.98% | 2.00% |
+
+- The rotatable amount follows ERCOT's method (report to the PUCT, Feb 2025): 20% of the
+  75th-percentile winter base load forecast. Here: 20% of the 75th percentile of the weather
+  years' winter peaks of non-data-center load, 16.5 GW in 2026 rising to 18.0 GW in 2030.
+- An event lasts 12+ hours if available supply is below every hour's need in some 12-hour
+  window. The thermal outage state is held fixed within an event (the same convention as the
+  daily LOLE count). Annual chance = 1 - product over days of (1 - that day's chance); the
+  Uri-like storm is weighted by its 2% yearly chance.
+- **The duration limit is failed by a wider margin than frequency**, driven by long winter
+  storms (the 2022 weather year, Elliott). Magnitude is just over its limit in 2027 and from 2029,
+  driven by the Uri-like storm. The firm-capacity gap ("headroom") is measured against frequency only, so
+  it understates what the full standard would require.
+
+## How reliable are the numbers? (added after review)
+
+Run `uv run gridkeepup validate`; results in `data/derived/validation_*.csv`.
+
+The outage maths is exact (a capacity outage probability table is a convolution, not a Monte
+Carlo draw), so there is no simulation noise and no random seed. The uncertainty is in the
+inputs and in having seven weather years.
+
+**Out-of-sample calibration.** Fitted on 2019-2023 only, the calibration term is 5.6 GW (vs
+5.7 GW on all years). The model then expects 0.32 emergency days in 2024 and 0.01 in 2025;
+ERCOT declared none. Leaving out one year at a time, the term stays between 5.45 and 6.6 GW;
+predicted days for the left-out year: 2019 0.22 (actual 2), 2020 0.31 (0), 2021 0.02 (0),
+2022 0.37 (0), 2023 1.81 (1), 2024 0.32 (0), 2025 0.01 (0). Total 3.05 vs 3 actual, but the
+model puts too little risk in 2019 and too much in 2022. Without the term it expects 87 days
+against 3.
+
+**Winter Storm Uri.** On the 2021 fleet and Uri's rebuilt demand, with the model's 14 GW of
+storm outages, the model expects 4.0 days with load shed, 39 hours and 185 GWh. ERCOT ordered
+rotating outages on 4 days (15-18 Feb 2021) for about 70 hours, peaking at 20 GW, after losing
+far more plants than the model assumes. The model gets the days right but understates how
+deep and long such a storm is, so its Uri-like contribution is if anything low.
+
+**Seven weather years.** Resampling them (the Uri-like storm held at its 2% weight), the 90%
+range for mid-case LOLE is 0.09-0.24 in 2026 and 0.15-1.11 in 2030. In 2026, 77% of resamples
+are above 0.1; from 2027, all are.
+
+**One change at a time** (mid case, firm capacity short (-) or spare (+), GW):
+
+| Case | 2026 | 2027 | 2028 | 2029 | 2030 |
+| --- | --- | --- | --- | --- | --- |
+| Base | -1.3 | -3.1 | -1.9 | -5.2 | -8.8 |
+| Calibration term -1 GW (4.7 GW) | -2.3 | -4.1 | -2.9 | -6.2 | -9.9 |
+| Calibration term +1 GW (6.7 GW) | -0.4 | -2.1 | -0.9 | -4.1 | -7.8 |
+| Energization pause one year longer | -1.3 | -2.3 | +0.0 | -2.5 | -6.6 |
+| Construction capped at 15.3 GW a year (ERCOT's record) | -1.3 | -3.1 | -4.5 | -7.6 | -11.7 |
+| Construction capped at 20 GW a year | -1.3 | -3.1 | -3.3 | -6.4 | -10.1 |
+
+The calibration term moves the result by about 1 GW per GW. A longer pause delays the problem
+by about a year. Capping construction at the record pace makes 2030 worse by about 3 GW (LOLE
+2.15). None of these brings 2030 under the standard.
 
 ## How it works
 

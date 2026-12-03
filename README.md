@@ -53,14 +53,14 @@ Your `.env` file is git-ignored, so the key never leaves your machine.
 
 | # | Chart | Finding (mid case) |
 | --- | --- | --- |
-| 1 | Demand funnel | 506 GW of large-load requests; about 12 GW draws at the 2030 summer peak |
+| 1 | Demand funnel | 496 GW of large-load requests reviewed by ERCOT (194 GW conditionally included); about 12 GW draws at the 2030 summer peak |
 | 2 | Supply bridge | 176 GW installed today to 273 GW in 2030, mostly batteries and solar; gas only +6 GW |
 | 3 | A day on the 2030 grid | An Elliott-like cold day comes up short for 11 hours as batteries run out |
 | 4 | Evening ramp | What gas, coal, nuclear and batteries must pick up each summer evening grows from 40 to 59 GW |
-| 5 | Risk calendar | 96% of expected unserved energy is in winter storms, the rest on late-summer nights |
-| 6 | The gap | 2-3 GW short of Texas's reliability standard through 2028, about 9 GW by 2030 |
-| 7 | Flexible data centers | Pausing 0.5% of the year wipes out ordinary-weather risk; a Uri-like storm alone uses up the standard |
-| 8 | Firm gap with flexibility | Pausing up to 1% (about 30 hours a year) turns a 9 GW shortfall in 2030 into a surplus |
+| 5 | Risk calendar | 97% of expected unserved energy is in winter storms, the rest on late-summer nights |
+| 6 | The gap | 1-3 GW short of Texas's reliability standard through 2028, about 9 GW by 2030; the 12-hour duration limit is failed by a wider margin |
+| 7 | Flexible data centers | If half of new data center load can step down (mostly backup generators), 2030 ordinary-weather risk falls from 0.50 to 0.07 events a year |
+| 8 | Firm gap with flexibility | 2030 gap: 8.8 GW with none, 8.6 GW with load shifting only (Ember's 3%), 3.5 GW at 50% |
 
 All six are drawn from `data/derived/` (committed), so they need no raw data: `src/gridkeepup/charts.py`
 (`STORY_CHARTS`), shown on the dashboard.

@@ -3,9 +3,9 @@ record_peak_demand,91134,MW,2026-07-22,ERCOT Monthly Operational Overview July 2
 previous_record_peak_demand,85508,MW,2023-08-10,ERCOT Monthly Operational Overview July 2026,https://www.ercot.com/files/docs/2026/08/17/ERCOT-Monthly-Operational-Overview-July-2026.pdf,false
 large_load_observed_energized,5.9,GW,2026-04,Data Center Frontier citing ERCOT April 2026 monthly report,https://www.datacenterfrontier.com/energy/article/55401760/ercot-puts-texas-ai-megawatts-to-the-test,false
 large_load_approved_not_operational,3.2,GW,2026-04,Data Center Frontier citing ERCOT April 2026 monthly report,https://www.datacenterfrontier.com/energy/article/55401760/ercot-puts-texas-ai-megawatts-to-the-test,false
-batch_zero_base_load,66.4,GW,2026-09-03,ERCOT Board Item 14 Batch Zero Update (Sep 2026),https://www.ercot.com/files/docs/2026/09/11/14-Batch-Zero-Update.pdf,false
-batch_zero_studied_load,127.9,GW,2026-09-03,ERCOT Board Item 14 Batch Zero Update (Sep 2026; chart shows 125.4),https://www.ercot.com/files/docs/2026/09/11/14-Batch-Zero-Update.pdf,false
-batch_zero_excluded,302.2,GW,2026-09-03,ERCOT Board Item 14 Batch Zero Update (Sep 2026),https://www.ercot.com/files/docs/2026/09/11/14-Batch-Zero-Update.pdf,false
+batch_zero_base_load,66.4,GW,2026-09-03,ERCOT Board Item 14 Batch Zero Update (Sep 2026),https://www.ercot.com/files/docs/2026/09/11/14-Batch-Zero-Update.pdf,true
+batch_zero_studied_load,127.9,GW,2026-09-03,ERCOT Board Item 14 Batch Zero Update (Sep 2026; chart shows 125.4),https://www.ercot.com/files/docs/2026/09/11/14-Batch-Zero-Update.pdf,true
+batch_zero_excluded,302.2,GW,2026-09-03,ERCOT Board Item 14 Batch Zero Update (Sep 2026),https://www.ercot.com/files/docs/2026/09/11/14-Batch-Zero-Update.pdf,true
 large_load_observed_peak_consumption,4370,MW,2026-07,ERCOT Monthly Operational Overview July 2026 (non-simultaneous monthly peak of the 9456 MW with Approval to Energize),https://www.ercot.com/files/docs/2026/08/17/ERCOT-Monthly-Operational-Overview-July-2026.pdf,false
 uri_unconstrained_peak,76819,MW,2021-02,ERCOT estimate of peak demand without load shed (cited by S&P Global and arXiv 2403.01027),https://www.spglobal.com/commodity-insights/en/news-research/latest-news/electric-power/022421-ercot-lost-almost-half-of-generation-capacity-in-storm-causing-20-gw-load-shed,false
 private_use_network_summer,3194,MW,2026,ERCOT CDR May 2025 (Capacity from Private Use Networks; summer 2026 peak load hour),https://www.ercot.com/files/docs/2025/05/15/CapacityDemandandReservesReport_May2025.pdf,false

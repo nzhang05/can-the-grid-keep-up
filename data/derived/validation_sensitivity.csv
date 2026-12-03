@@ -1,0 +1,31 @@
+case,year,lole,p_duration,p_magnitude,datacenter_gw,installed_gw,headroom_gw
+"Base (mid demand, mid supply)",2026,0.1442,0.0071,0.0018,0.365,188.88,-1.3281
+"Base (mid demand, mid supply)",2027,0.2852,0.0565,0.0103,1.866,198.72,-3.0859
+"Base (mid demand, mid supply)",2028,0.1818,0.0494,0.0052,4.395,225.085,-1.9141
+"Base (mid demand, mid supply)",2029,0.3746,0.1382,0.0198,7.802,251.713,-5.2344
+"Base (mid demand, mid supply)",2030,0.6184,0.1609,0.02,11.679,272.733,-8.75
+Calibration term -1 GW (4.7 GW),2026,0.2171,0.0215,0.0058,0.365,188.88,-2.3047
+Calibration term -1 GW (4.7 GW),2027,0.4091,0.0983,0.0165,1.866,198.72,-4.0625
+Calibration term -1 GW (4.7 GW),2028,0.2674,0.0881,0.0117,4.395,225.085,-2.8906
+Calibration term -1 GW (4.7 GW),2029,0.4539,0.1553,0.02,7.802,251.713,-6.2109
+Calibration term -1 GW (4.7 GW),2030,0.8384,0.1624,0.02,11.679,272.733,-9.9219
+Calibration term +1 GW (6.7 GW),2026,0.1052,0.0019,0.0003,0.365,188.88,-0.3516
+Calibration term +1 GW (6.7 GW),2027,0.1893,0.0251,0.004,1.866,198.72,-2.1094
+Calibration term +1 GW (6.7 GW),2028,0.1267,0.0217,0.0015,4.395,225.085,-0.9375
+Calibration term +1 GW (6.7 GW),2029,0.2931,0.106,0.0179,7.802,251.713,-4.0625
+Calibration term +1 GW (6.7 GW),2030,0.4772,0.1599,0.02,11.679,272.733,-7.7734
+Energization pause holds new data centers back one more year,2026,0.1442,0.0071,0.0018,0.365,188.88,-1.3281
+Energization pause holds new data centers back one more year,2027,0.2082,0.031,0.0052,1.094,198.72,-2.3047
+Energization pause holds new data centers back one more year,2028,0.0945,0.0073,0.0003,2.38,225.085,0.0391
+Energization pause holds new data centers back one more year,2029,0.1689,0.0481,0.0074,5.079,251.713,-2.5
+Energization pause holds new data centers back one more year,2030,0.3969,0.1518,0.02,9.492,272.733,-6.6016
+Construction capped at 15.3 GW a year,2026,0.1442,0.0071,0.0018,0.365,188.88,-1.3281
+Construction capped at 15.3 GW a year,2027,0.2852,0.0565,0.0103,1.866,198.72,-3.0859
+Construction capped at 15.3 GW a year,2028,0.4609,0.1385,0.0187,4.395,213.46,-4.4531
+Construction capped at 15.3 GW a year,2029,0.9246,0.1606,0.02,7.802,228.76,-7.5781
+Construction capped at 15.3 GW a year,2030,2.1536,0.1999,0.02,11.679,244.06,-11.6797
+Construction capped at 20 GW a year,2026,0.1442,0.0071,0.0018,0.365,188.88,-1.3281
+Construction capped at 20 GW a year,2027,0.2852,0.0565,0.0103,1.866,198.72,-3.0859
+Construction capped at 20 GW a year,2028,0.3176,0.1055,0.0143,4.395,218.16,-3.2812
+Construction capped at 20 GW a year,2029,0.6053,0.1591,0.02,7.802,238.16,-6.4062
+Construction capped at 20 GW a year,2030,1.1099,0.1657,0.02,11.679,258.16,-10.1172

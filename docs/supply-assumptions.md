@@ -42,6 +42,10 @@ The 2026 jump is the 9.4 GW already built and awaiting commercial operation.
 Mid-case additions are 21-27 GW a year in 2028-2030, against ERCOT's record of 15.3 GW
 (2025); the low case (9-16 GW a year) is at or below the record pace. Three checks:
 
+**Tested after review:** capping all new capacity at 15.3 GW a year (excess carried
+forward, split pro rata by fuel) leaves 244 GW installed in 2030 instead of 273 GW and widens
+the 2030 firm gap from 8.8 to 11.7 GW (20 GW a year: 10.1 GW). See adequacy-assumptions.md.
+
 - **The timing method is not what makes it high.** Replayed on ERCOT's queue as it stood at
   the end of 2019, 2020 and 2021, the same method predicted 17-22 GW over the next four years;
   ERCOT actually added 23-35 GW from those queues (actual / model 1.35-1.77). If anything it

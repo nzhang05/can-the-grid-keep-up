@@ -140,10 +140,49 @@ def test_curtail_takes_riskiest_hours_first_within_budget():
 
 def test_flex_value_prices_only_the_gap_actually_closed():
     f = ad.FlexAssumptions.from_config()
-    v = ad.flex_value(-3.0, 1.0, 10_000.0, f, peaker_efor=0.1)    # closes 4 GW, gap was 3
+    v = ad.flex_value(-3.0, 1.0, 2.0, f, peaker_efor=0.1)    # closes 4 GW, gap was 3, 2 GW flexible
     assert v["gap_closed_gw"] == pytest.approx(3.0)
-    assert v["peaker_cost_musd"] == pytest.approx(3.0 * 1e6 * f.peaker_cost_kw_year / 0.9 / 1e6)
-    assert v["break_even_usd_mwh"] == pytest.approx(v["peaker_cost_musd"] * 1e6 / 10_000.0)
+    assert v["peakers_avoided_gw"] == pytest.approx(3.0 / 0.9)
+    assert v["peaker_cost_musd"] == pytest.approx(3.0 / 0.9 * f.peaker_cost_kw_year)
+    assert v["peaker_cost_high_musd"] > v["peaker_cost_musd"]
+    assert v["value_usd_kw_year"] == pytest.approx(v["peaker_cost_musd"] * 1e6 / 2e6)
+    assert ad.flex_value(1.0, 2.0, 2.0, f, 0.1)["gap_closed_gw"] == 0     # no gap, no value
+
+
+def test_flex_share_scenarios_cite_ember_and_are_ordered():
+    f = ad.FlexAssumptions.from_config()
+    shares = [x["share"] for x in f.shares]
+    assert shares == sorted(shares) and shares[0] == pytest.approx(0.03)
+    assert "Ember" in f.shares[0]["basis"] and "3%" in f.shares[0]["basis"]
+    assert f.headline_share in shares
+
+
+def test_flex_share_results_more_flexibility_never_hurts():
+    b = ad.load_results("flex_share")
+    if b.empty:
+        pytest.skip("run `gridkeepup flex` first")
+    for _, g in b.groupby("year"):
+        g = g.sort_values("flexible_share")
+        assert g["lole"].is_monotonic_decreasing
+        assert g["headroom_gw"].round(3).is_monotonic_increasing
+
+
+def test_three_part_standard_reported_and_bounded():
+    s = ad.load_results("adequacy_summary")
+    for col in ("p_duration", "p_magnitude", "magnitude_mw"):
+        assert col in s
+    assert s["p_duration"].between(0, 1).all() and s["p_magnitude"].between(0, 1).all()
+    assert s["magnitude_mw"].between(10_000, 30_000).all()     # ~20% of winter base load
+
+
+def test_build_cap_limits_yearly_additions():
+    from gridkeepup import supply
+    p = supply.project_or_snapshot()
+    c = supply.capped(p, "mid", 15.3)
+    tot = c.pivot_table(index="year", columns="scenario", values="capacity_gw", aggfunc="sum")
+    grow = tot["mid_cap15.3"].diff().dropna()
+    assert (grow <= 15.3 + 1e-6).all()
+    assert (tot["mid_cap15.3"] <= tot["mid"] + 1e-6).all()
 
 
 def test_flex_results_cover_every_year_and_rate():

@@ -22,7 +22,6 @@ LOLH (hours), EUE (unserved energy), and the tightest hour. All assumptions:
 
 from __future__ import annotations
 
-import dataclasses
 from dataclasses import dataclass, field
 from functools import lru_cache
 
@@ -59,6 +58,9 @@ class AdequacyAssumptions:
     standard: float
     pun_mw: dict[str, float] = field(default_factory=dict)
     rare: dict[str, dict] = field(default_factory=dict)
+    duration_hours: int = 12
+    magnitude_share: float = 0.20
+    exceedance_tolerance: float = 0.01
 
     @classmethod
     def from_config(cls, cfg: dict | None = None) -> AdequacyAssumptions:
@@ -76,6 +78,9 @@ class AdequacyAssumptions:
             {"summer": manual.reference("private_use_network_summer"),
              "winter": manual.reference("private_use_network_winter")},
             dict(c.get("rare_events", {})),
+            int(c.get("standard_duration_hours", 12)),
+            float(c.get("standard_magnitude_share", 0.20)),
+            float(c.get("exceedance_tolerance", 0.01)),
         )
 
     def efor_for(self, technology: str) -> float:
@@ -352,6 +357,9 @@ def build_inputs(year: int, demand_scenario: str, supply_scenario: str,
         cache["proj"] = supply.project(cache["inventory"])
         cache["demand"] = demand.project()
     proj, dem = cache["proj"], cache["demand"]
+    if supply_scenario not in set(proj["scenario"]) and "_cap" in supply_scenario:
+        base, cap = supply_scenario.split("_cap")
+        proj = cache["proj"] = supply.capped(proj, base, float(cap))
     p = proj[(proj["year"] == year) & (proj["scenario"] == supply_scenario)].set_index("fuel")
     dc = dem[(dem["year"] == year) & (dem["scenario"] == demand_scenario)]
     key = ("copt", year, supply_scenario)
@@ -421,6 +429,56 @@ def curtail(after: np.ndarray, safe: np.ndarray, flex_mw: float, budget_mwh: flo
     return take
 
 
+_MAGNITUDE: dict = {}
+
+
+def magnitude_threshold(x: Inputs, a: AdequacyAssumptions) -> float:
+    """MW of load shed that can be safely rotated in ``x.year`` (see config): share x the 75th
+    percentile, across weather years, of the winter peak of non-data-center load (Uri week out)."""
+    key = (x.year, x.demand_scenario, round(x.load_factor, 6), a.magnitude_share,
+           a.peak_growth, a.reference_year)
+    if key not in _MAGNITUDE:
+        prof = weather_profiles()
+        rare = np.zeros(len(prof), dtype=bool)
+        for ev in a.rare.values():
+            rare |= ((prof.index >= pd.Timestamp(ev["start"], tz="UTC"))
+                     & (prof.index < pd.Timestamp(ev["end"], tz="UTC")))
+        peaks = []
+        for _, p in prof[~rare].groupby("weather_year"):
+            h = hourly_need(p, x, a)
+            base = h["load_mw"] - x.datacenter_mw
+            peaks.append(float(base[h["winter"]].max()))
+        _MAGNITUDE[key] = a.magnitude_share * float(np.percentile(peaks, 75))
+    return _MAGNITUDE[key]
+
+
+def _exceedance(after: np.ndarray, winter: np.ndarray, x: Inputs, a: AdequacyAssumptions,
+                idx: pd.DatetimeIndex) -> tuple[np.ndarray, np.ndarray]:
+    """Daily P(an event lasts >= duration_hours) and P(hourly shed > rotatable MW).
+
+    Assumes the thermal outage state is fixed within an event, as the daily LOLE convention
+    does: an event lasts >= D hours if available supply is below every hour's need in some
+    D-hour window, i.e. below that window's smallest need.
+    """
+    window_min = pd.Series(after).rolling(a.duration_hours, min_periods=a.duration_hours) \
+        .min().fillna(-np.inf).to_numpy()
+    mag = after - magnitude_threshold(x, a)
+    p_dur = np.zeros(len(after))
+    p_mag = np.zeros(len(after))
+    for season, m in (("winter", winter), ("summer", ~winter)):
+        p_dur[m] = x.copt[season].shortfall(np.maximum(window_min[m], -1.0))[0]
+        p_mag[m] = x.copt[season].shortfall(mag[m])[0]
+    return p_dur, p_mag
+
+
+def _annual_p(p_hour: np.ndarray, idx: pd.DatetimeIndex, mask: np.ndarray) -> float:
+    """P(at least one day exceeds) over ``mask`` hours, days treated as independent."""
+    if not mask.any():
+        return 0.0
+    daily = pd.Series(p_hour[mask], index=idx[mask]).groupby(idx[mask].normalize()).max()
+    return float(1.0 - np.prod(1.0 - daily.to_numpy()))
+
+
 def run_weather_year(prof: pd.DataFrame, x: Inputs, a: AdequacyAssumptions,
                      extra_load_mw: float = 0.0, detail: bool = False,
                      flex_rate: float = 0.0, flexible_share: float = 1.0,
@@ -454,6 +512,14 @@ def run_weather_year(prof: pd.DataFrame, x: Inputs, a: AdequacyAssumptions,
         rare_mask |= m
         summary |= _metrics(lolp, eue, idx, m, prefix=f"rare_{name}_")
     summary |= _metrics(lolp, eue, idx, ~rare_mask, prefix="")
+    p_dur, p_mag = _exceedance(after, winter, x, a, idx)
+    summary |= {"p_duration": _annual_p(p_dur, idx, ~rare_mask),
+                "p_magnitude": _annual_p(p_mag, idx, ~rare_mask),
+                "magnitude_mw": magnitude_threshold(x, a)}
+    for name, ev in a.rare.items():
+        m = (idx >= pd.Timestamp(ev["start"], tz="UTC")) & (idx < pd.Timestamp(ev["end"], tz="UTC"))
+        summary |= {f"rare_{name}_p_duration": _annual_p(p_dur, idx, m),
+                    f"rare_{name}_p_magnitude": _annual_p(p_mag, idx, m)}
     summary["winter_lole"] = _metrics(lolp, eue, idx, ~rare_mask & winter, prefix="")["lole"]
     normal = np.where(rare_mask, np.inf, margin)
     t = int(np.argmin(normal))
@@ -507,6 +573,14 @@ def expected(results: pd.DataFrame, a: AdequacyAssumptions | None = None) -> pd.
     a = a or AdequacyAssumptions.from_config()
     out = {m: results[m].mean() for m in ("lole", "lolh", "eue_gwh", "winter_lole")
            if m in results}
+    for crit in ("p_duration", "p_magnitude"):
+        if crit in results:
+            keep = 1.0 - results[crit].mean()
+            for name, ev in a.rare.items():
+                col = f"rare_{name}_{crit}"
+                if col in results:   # P(event happens and exceeds), summed over weather years
+                    keep *= 1.0 - float(ev["annual_probability"]) * results[col].sum()
+            out[crit] = 1.0 - keep
     for name, ev in a.rare.items():
         if f"rare_{name}_lole" in results and "winter_lole" in out:   # rare events are winter
             rare_lole = results[f"rare_{name}_lole"].sum()
@@ -532,7 +606,9 @@ def summarize(results: pd.DataFrame, a: AdequacyAssumptions | None = None) -> pd
         rows.append({**dict(zip(keys, k, strict=True)), **e,
                      "worst_weather_year": int(worst["weather_year"]),
                      "worst_weather_lole": float(worst["lole"]),
-                     "tightest_margin_mw": float(g["tightest_margin_mw"].min()), **rare})
+                     "tightest_margin_mw": float(g["tightest_margin_mw"].min()),
+                     **({"magnitude_mw": float(g["magnitude_mw"].mean())}
+                        if "magnitude_mw" in g else {}), **rare})
     return pd.DataFrame(rows)
 
 
@@ -767,89 +843,107 @@ class FlexAssumptions:
     headline_rate: float
     curve_rates: tuple[float, ...]
     peaker_cost_kw_year: float
-    share_scenarios: tuple[float, ...] = (1.0,)
+    peaker_cost_kw_year_high: float = 340.0
+    shares: tuple[dict, ...] = ()
+    headline_share: float = 0.5
     share_rate: float = 0.01
 
     @classmethod
     def from_config(cls, cfg: dict | None = None) -> FlexAssumptions:
         f = (cfg or config.assumptions())["flexibility"]
+        shares = tuple({"share": float(x["share"]), "label": str(x["label"]),
+                        "basis": str(x.get("basis", ""))} for x in f.get("share_scenarios", []))
         return cls(float(f["flexible_share"]), tuple(float(r) for r in f["curtailment_rates"]),
-                   float(f["headline_rate"]), tuple(float(r) for r in f["curve_rates"]),
+                   float(f.get("headline_rate", 0.005)),
+                   tuple(float(r) for r in f.get("curve_rates", ())),
                    float(f["peaker_cost_kw_year"]),
-                   tuple(float(x) for x in f.get("share_scenarios", [1.0])),
-                   float(f.get("share_rate", 0.01)))
+                   float(f.get("peaker_cost_kw_year_high", f["peaker_cost_kw_year"])),
+                   shares, float(f.get("headline_share", 0.5)), float(f.get("share_rate", 0.01)))
+
+    def label(self, share: float) -> str:
+        for x in self.shares:
+            if abs(x["share"] - share) < 1e-9:
+                return x["label"]
+        return f"{share:.0%}"
 
 
 def flex_run(year: int, rate: float, demand_scenario: str = "mid", supply_scenario: str = "mid",
              a: AdequacyAssumptions | None = None, f: FlexAssumptions | None = None,
-             cache: dict | None = None) -> dict:
-    """Mid-case data centers flexible at ``rate``: expected LOLE, curtailment, and headroom."""
+             cache: dict | None = None, share: float | None = None) -> dict:
+    """``share`` of new data center load flexible within budget ``rate``: LOLE, headroom, cuts."""
     a = a or AdequacyAssumptions.from_config()
     f = f or FlexAssumptions.from_config()
+    share = f.flexible_share if share is None else share
     cache = {} if cache is None else cache
     prof = weather_profiles()
     x = build_inputs(year, demand_scenario, supply_scenario, a, cache)
-    rows = pd.DataFrame([run_weather_year(p, x, a, flex_rate=rate,
-                                          flexible_share=f.flexible_share)
+    rows = pd.DataFrame([run_weather_year(p, x, a, flex_rate=rate, flexible_share=share)
                          for _, p in prof.groupby("weather_year")])
     e = expected(rows, a)
     room = headroom(year, demand_scenario, supply_scenario, a, cache, flex_rate=rate,
-                    flexible_share=f.flexible_share)
+                    flexible_share=share) if rate > 0 and share > 0 else \
+        headroom(year, demand_scenario, supply_scenario, a, cache)
     rare = {name: float(ev["annual_probability"]) * rows[f"rare_{name}_lole"].sum()
             for name, ev in a.rare.items() if f"rare_{name}_lole" in rows}
     return {"year": year, "demand": demand_scenario, "supply": supply_scenario, "rate": rate,
+            "flexible_share": share if rate > 0 else 0.0,
             "hours_at_full_cut": rate * 8760, "lole": float(e["lole"]),
             "lole_ordinary": float(rows["lole"].mean()), "lole_rare": sum(rare.values()),
+            "p_duration": float(e.get("p_duration", np.nan)),
+            "p_magnitude": float(e.get("p_magnitude", np.nan)),
             "headroom_gw": room / 1000, "datacenter_gw": x.datacenter_mw / 1000,
+            "flexible_gw": share * x.datacenter_mw / 1000 if rate > 0 else 0.0,
             "curtailed_mwh": float(rows["curtailed_mwh"].mean()),
             "curtailed_hours": float(rows["curtailed_hours"].mean())}
 
 
-def flex_value(no_flex_headroom_gw: float, flex_headroom_gw: float, curtailed_mwh: float,
+def flex_value(no_flex_headroom_gw: float, flex_headroom_gw: float, flexible_gw: float,
                f: FlexAssumptions, peaker_efor: float) -> dict:
-    """What closing the same gap with gas peakers would cost, and the break-even $/MWh."""
-    closed = max(flex_headroom_gw - no_flex_headroom_gw, 0.0)
+    """Gas peakers Texas would not need to build, what they would cost a year, and that cost
+    per kW of flexible data center load (comparable to a demand-response capacity payment).
+
+    Only the part of the shortfall actually closed counts. Firm capacity needs more peaker
+    nameplate (1 / (1 - outage rate)). A capacity value, not a price per MWh of energy.
+    """
     gap = max(-no_flex_headroom_gw, 0.0)
-    covered = min(closed, gap)
-    cost = covered * 1e6 * f.peaker_cost_kw_year / (1 - peaker_efor)      # $ a year
-    return {"gap_closed_gw": covered, "peaker_cost_musd": cost / 1e6,
-            "break_even_usd_mwh": cost / curtailed_mwh if curtailed_mwh > 0 else float("nan")}
+    covered = min(max(flex_headroom_gw - no_flex_headroom_gw, 0.0), gap)
+    peakers_gw = covered / (1 - peaker_efor)
+    cost = peakers_gw * 1e6 * f.peaker_cost_kw_year                       # $ a year
+    cost_high = peakers_gw * 1e6 * f.peaker_cost_kw_year_high
+    return {"gap_closed_gw": covered, "peakers_avoided_gw": peakers_gw,
+            "peaker_cost_musd": cost / 1e6, "peaker_cost_high_musd": cost_high / 1e6,
+            "value_usd_kw_year": cost / (flexible_gw * 1e6) if flexible_gw > 0 else float("nan")}
 
 
 def write_flex_results(years=None) -> dict[str, pd.DataFrame]:
-    """v4 tables in data/derived/: flex by year x rate (mid), and the 2030 headroom curve."""
+    """v4 tables in data/derived/: flex_share (main: how much load can step down, by year)
+    and flex_by_year (how many hours are needed, with all new load flexible)."""
     from gridkeepup.paths import DERIVED_DIR
     a = AdequacyAssumptions.from_config()
     f = FlexAssumptions.from_config()
     cache: dict = {}
     years = years or list(range(a.reference_year, config.assumptions()["horizon"]["end_year"] + 1))
-    rows = []
+    base = {y: flex_run(y, 0.0, a=a, f=f, cache=cache) for y in years}
+    nan_value = {"gap_closed_gw": 0.0, "peakers_avoided_gw": 0.0, "peaker_cost_musd": 0.0,
+                 "peaker_cost_high_musd": 0.0, "value_usd_kw_year": float("nan")}
+    share_rows, rate_rows = [], []
     for y in years:
-        base = flex_run(y, 0.0, a=a, f=f, cache=cache)
-        rows.append(base | {"gap_closed_gw": 0.0, "peaker_cost_musd": 0.0,
-                            "break_even_usd_mwh": float("nan")})
-        for r in f.rates:
-            run_r = flex_run(y, r, a=a, f=f, cache=cache)
-            rows.append(run_r | flex_value(base["headroom_gw"], run_r["headroom_gw"],
-                                           run_r["curtailed_mwh"], f, a.efor["default"]))
-    by_year = pd.DataFrame(rows)
-    last = max(years)
-    curve = pd.DataFrame([
-        {"year": last, "supply": s, "rate": r, "hours_at_full_cut": r * 8760,
-         "headroom_gw": headroom(last, "mid", s, a, cache, flex_rate=r,
-                                 flexible_share=f.flexible_share) / 1000}
-        for s in ("low", "mid", "high") for r in f.curve_rates])
-    base_by_year = {int(r["year"]): r for r in rows if r["rate"] == 0}
-    share = pd.DataFrame([
-        {"year": y, "flexible_share": sh, "rate": f.share_rate,
-         **{k: v for k, v in flex_run(y, f.share_rate, a=a,
-                                      f=dataclasses.replace(f, flexible_share=sh),
-                                      cache=cache).items()
-            if k in ("lole", "lole_ordinary", "lole_rare", "headroom_gw", "curtailed_hours")},
-         "no_flex_headroom_gw": base_by_year[y]["headroom_gw"]}
-        for y in years for sh in f.share_scenarios])
+        share_rows.append(base[y] | nan_value | {"label": "No flexibility"})
+        for sc in f.shares:
+            r = flex_run(y, f.share_rate, a=a, f=f, cache=cache, share=sc["share"])
+            share_rows.append(r | flex_value(base[y]["headroom_gw"], r["headroom_gw"],
+                                             r["flexible_gw"], f, a.efor["default"])
+                              | {"label": sc["label"]})
+        rate_rows.append(base[y] | nan_value)
+        for rate in f.rates:
+            r = flex_run(y, rate, a=a, f=f, cache=cache, share=f.flexible_share)
+            rate_rows.append(r | flex_value(base[y]["headroom_gw"], r["headroom_gw"],
+                                            r["flexible_gw"], f, a.efor["default"]))
     DERIVED_DIR.mkdir(parents=True, exist_ok=True)
-    out = {"flex_by_year": by_year, "flex_curve": curve, "flex_share": share}
+    out = {"flex_share": pd.DataFrame(share_rows), "flex_by_year": pd.DataFrame(rate_rows)}
     for name, df in out.items():
         df.round(4).to_csv(DERIVED_DIR / f"{name}.csv", index=False)
+    stale = DERIVED_DIR / "flex_curve.csv"
+    if stale.exists():
+        stale.unlink()
     return out

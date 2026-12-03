@@ -206,6 +206,8 @@ adequacy:                 # v3 (proposed 2026-11-27): hourly test, docs/adequacy
   calibration:
     years: [2019, 2020, 2021, 2022, 2023, 2024, 2025]
     eea_days: 3
+    # ERCOT EEA declarations outside Uri: EEA1 twice in Aug 2019, EEA2 on 6 Sep 2023
+    eea_days_by_year: {"2019": 2, "2023": 1}
     eea_reserve_mw: {"2019": 2300, "2024": 2500}    # threshold in force from that year
   rare_events:              # weighted by their annual chance instead of 1 in N weather years
     uri: {start: "2021-02-14 06:00", end: "2021-02-20 06:00", annual_probability: 0.02}
@@ -213,23 +215,45 @@ adequacy:                 # v3 (proposed 2026-11-27): hourly test, docs/adequacy
   copt_step_mw: 10
   charge_safe_quantile: 0.0001  # batteries (and flexible load) act down to this quantile of thermal supply
   reliability_standard: 0.1     # LOLE, loss-of-load events per year (PUCT, 16 TAC 25.508)
+  # The other two parts of 16 TAC 25.508(b): an event must last less than 12 hours, and its
+  # highest hourly load shed must be below what can be safely rotated, each with a 1%
+  # exceedance tolerance. ERCOT's method for the rotatable amount (report to PUCT, Feb 2025):
+  # 20% of the 75th-percentile winter base load forecast. Approximated here as 20% of the
+  # 75th percentile of the weather years' winter peaks of non-data-center load.
+  standard_duration_hours: 12
+  standard_magnitude_share: 0.20
+  exceedance_tolerance: 0.01
+  # Sensitivity: cap on new capacity a year (all fuels). ERCOT's record is 15.3 GW (2025).
+  build_caps_gw: [15.3, 20]
 
-flexibility:              # v4 (proposed 2026-12-03): data centers that pause in risky hours
-  # Share of new data center load (connected from 2026) that can curtail in risky hours. SB 6
-  # (2025): loads of 75 MW+ interconnecting from 2026 must accept curtailment in firm load shed
-  # and may join a voluntary demand reduction program (curtail or switch to backup generation).
+flexibility:              # v4 (proposed 2026-12-03, revised after review): data centers that step down
+  # Main scenarios: share of new data center load (connected from 2026) that can step down off
+  # the grid in risky hours, by holding or moving work (load shifting) or by running on-site
+  # backup generators. Each with a yearly budget of share_rate of its energy at full uptime.
+  share_scenarios:
+    - share: 0.03
+      label: "3%: load shifting (Ember)"
+      basis: "Ember (Oct 2026): 3% of 2030 data center capacity available for load shifting, after ~48% utilisation"
+    - share: 0.065
+      label: "6.5%: load shifting, theoretical"
+      basis: "Ember (Oct 2026): 6.5% theoretically available before the utilisation adjustment"
+    - share: 0.15
+      label: "15%: optimistic load shifting"
+      basis: "Judgment: about all capacity not running latency-sensitive work (Ember: 87% is)"
+    - share: 0.5
+      label: "50%: load shifting + backup generators"
+      basis: "Ember's Texas example: two campuses (~5.6 GW) could relieve 0.55 GW by shifting and up to 2.7 GW on on-site generation (~58% together); SB 6 requires sites with backup generation for 50%+ of load to disclose it and follow ERCOT deployment instructions in emergencies"
+    - share: 1.0
+      label: "100%: theoretical maximum"
+      basis: "Every new data center steps down fully when asked; an upper bound, not a forecast"
+  headline_share: 0.5
+  share_rate: 0.01            # 1% of yearly energy (88 hours at full cut): rarely binding
+  # Curtailment-budget runs (how many hours are needed), with all new load flexible:
   flexible_share: 1.0
-  # Curtailment budget = share of the flexible load's energy at full uptime that may be cut in a
-  # year (Duke Nicholas Institute, "Rethinking Load Growth", 2025 levels). 0.5% = 44 hours at
-  # full curtailment.
-  curtailment_rates: [0.0025, 0.005, 0.01]
-  headline_rate: 0.005
-  curve_rates: [0.0, 0.001, 0.0025, 0.005, 0.01, 0.02]
-  # Benchmark: building gas peakers instead. Brattle / S&L 2026 ERCOT CONE study: frame CT,
-  # $288/kW-year (2026 dollars, level-real, 2030 entry). Perfect capacity needs more nameplate:
-  # 1 / (1 - forced outage rate), using the model's default outage rate.
+  curtailment_rates: [0.0025, 0.005, 0.01]   # Duke Nicholas Institute, "Rethinking Load Growth" (2025)
+  # Benchmark: building gas peakers instead. Brattle / S&L 2026 ERCOT CONE study, frame CT for
+  # 2030 entry, 2026 dollars: $288/kW-year level-real (base). Sensitivity: ~$340/kW-year, the
+  # authors' estimate assuming constant nominal revenues over 20 years. Firm capacity needs
+  # more CT nameplate: 1 / (1 - forced outage rate), with the model's default outage rate.
   peaker_cost_kw_year: 288
-  # Sensitivity: only part of new data center load can pause or switch to backup power
-  # (15% ~ Ember 2026's estimate of non-latency-sensitive capacity in 2030).
-  share_scenarios: [0.15, 0.5, 1.0]
-  share_rate: 0.01
+  peaker_cost_kw_year_high: 340

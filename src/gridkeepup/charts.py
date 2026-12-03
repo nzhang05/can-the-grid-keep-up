@@ -223,7 +223,7 @@ def v3_adequacy(summary: pd.DataFrame | None = None) -> go.Figure:
     wy = f"{wys.min()}-{wys.max()}" if len(wys) else "2019-2025"
     fig.update_layout(
         title={"text": f"Mid case: {mid['lole'].min():.2f}-{mid['lole'].max():.2f} expected "
-                       f"rotating-outage events a year, above Texas's 0.1 standard "
+                       f"loss-of-load events a year, above Texas's 0.1 standard "
                        f"(tightest: {worst})"
                        f"<br><sup>Mid data center demand. Expected loss-of-load events per "
                        f"year across weather years {wy}; {share:.0%} of the mid-case risk "
@@ -247,37 +247,61 @@ ACCENT = "#2563eb"
 SHORT = "#dc2626"
 
 
+def _wrap(text: str, width: int) -> list[str]:
+    """Split ``text`` into lines of at most ``width`` characters (Plotly titles don't wrap)."""
+    lines, line = [], ""
+    for word in text.split():
+        if line and len(line) + 1 + len(word) > width:
+            lines.append(line)
+            line = word
+        else:
+            line = f"{line} {word}".strip()
+    return lines + ([line] if line else [])
+
+
 def _story_layout(fig: go.Figure, title: str, subtitle: str, **kw) -> go.Figure:
+    """Shared look. Title and subtitle wrap so they are never cut off on narrow screens."""
+    t = _wrap(title, 80)
+    sub = _wrap(subtitle, 125)
+    top = 50 + 26 * len(t) + 18 * len(sub)
     fig.update_layout(
-        title={"text": f"{title}<br><sup style='color:{INK_2}'>{subtitle}</sup>", "x": 0.01,
-               "font": {"size": 19}},
+        title={"text": "<br>".join(t), "x": 0.01, "font": {"size": 19},
+               "subtitle": {"text": "<br>".join(sub), "font": {"size": 13, "color": INK_2}}},
         template="simple_white", font=STORY_FONT, showlegend=False,
-        margin={"t": 95, "l": 70, "r": 40, "b": 50}, **kw)
+        margin={"t": top, "l": 70, "r": 40, "b": 50}, **kw)
     return fig
 
 
 def story_demand_funnel(proj: pd.DataFrame | None = None, year: int = 2030) -> go.Figure:
-    """From large-load requests to what the mid case expects at the summer peak."""
+    """From the requests ERCOT reviewed to what the mid case expects at the summer peak."""
     from gridkeepup import config, demand
     stages = config.assumptions()["demand"]["stages"]
-    requested = sum(float(st["gw"]) for st in stages)
-    batch_zero = sum(float(st["gw"]) for st in stages if "Batch Zero" in st["name"])
+    reviewed = sum(float(st["gw"]) for st in stages
+                   if "Batch Zero" in st["name"] or st["name"] == "Excluded")
+    included = sum(float(st["gw"]) for st in stages if "Batch Zero" in st["name"])
+    connected_now = sum(float(st["gw"]) for st in stages
+                        if not st.get("in_baseline") and "Batch Zero" not in st["name"]
+                        and st["name"] != "Excluded")
     proj = demand.project() if proj is None else proj
     mid = proj[(proj["scenario"] == "mid") & (proj["year"] == year)].iloc[0]
-    labels = ["Large-load requests<br>in ERCOT's queue", "In ERCOT's Batch Zero<br>studies",
-              f"Expected to connect<br>by {year}", f"Drawing at the {year}<br>summer peak"]
-    values = [requested, batch_zero, float(mid["connected_gw"]), float(mid["peak_gw"])]
+    labels = ["Requests ERCOT reviewed<br>(Batch Zero, Sep 2026)",
+              "Conditionally included<br>(not yet approved)",
+              f"Expected to connect<br>by {year} (mid case)",
+              f"Drawing at the {year}<br>summer peak"]
+    values = [reviewed, included, float(mid["connected_gw"]), float(mid["peak_gw"])]
+    notes = [f"{reviewed:,.0f} GW", f"{included:,.0f} GW ({reviewed - included:,.0f} GW excluded)",
+             f"{values[2]:,.0f} GW (incl. {connected_now:.1f} GW already energized or approved)",
+             f"{values[3]:,.0f} GW"]
     fig = go.Figure(go.Bar(
         y=labels, x=values, orientation="h", marker_color=["#bfdbfe", "#93c5fd", "#3b82f6", ACCENT],
-        text=[f"{v:,.0f} GW" for v in values], textposition="outside", cliponaxis=False,
+        text=notes, textposition="outside", cliponaxis=False,
         hovertemplate="%{y}: %{x:,.1f} GW<extra></extra>"))
     fig.update_yaxes(autorange="reversed", title=None)
-    fig.update_xaxes(title="GW", gridcolor=GRID, showgrid=True, range=[0, requested * 1.12])
-    share = values[3] / requested
+    fig.update_xaxes(title="GW", gridcolor=GRID, showgrid=True, range=[0, reviewed * 1.25])
     return _story_layout(
-        fig, f"{requested:,.0f} GW asked for, about {values[3]:.0f} GW shows up at the {year} peak",
-        f"Data center and other large-load requests to ERCOT vs the mid case ({share:.0%} of "
-        "requests); data centers are about 90% of the queue")
+        fig, f"{reviewed:,.0f} GW requested, about {values[3]:.0f} GW drawing at the {year} peak",
+        "Large-load requests reviewed by ERCOT (about 90% data centers) vs the mid case. "
+        "Source: ERCOT Batch Zero update (Sep 2026); model")
 
 
 def story_supply_bridge(proj: pd.DataFrame | None = None, year: int = 2030) -> go.Figure:
@@ -313,7 +337,8 @@ def story_supply_bridge(proj: pd.DataFrame | None = None, year: int = 2030) -> g
     return _story_layout(
         fig, f"{today.sum():.0f} GW today to {run:.0f} GW in {year}, mostly batteries and solar",
         f"Change in installed capacity by fuel, mid case; gas adds only {gas:+.1f} GW because "
-        "turbines ordered now arrive in 2032 or later")
+        "turbines ordered now arrive in 2032 or later. Source: EIA-860M (Oct 2026), ERCOT GIS; "
+        "model")
 
 
 def story_stressed_day(day: pd.DataFrame | None = None) -> go.Figure:
@@ -338,11 +363,14 @@ def story_stressed_day(day: pd.DataFrame | None = None) -> go.Figure:
                          name="Shortfall", marker_color=SHORT, opacity=0.35, width=0.9,
                          hovertemplate="Short by %{y:.1f} GW<extra></extra>"))
     n_short = int((short > 0.05).sum())
-    lo = min(d["thermal_gw"].min(), 50)
     top = (d[["thermal_gw", "firm_other_gw", "renewables_gw", "battery_gw"]].sum(axis=1).max())
-    fig.update_yaxes(title=f"GW (axis starts at {int(lo * 0.8)})",
-                     range=[lo * 0.8, max(top, d["load_plus_reserve_gw"].max()) * 1.04],
+    fig.update_yaxes(title="GW", range=[0, max(top, d["load_plus_reserve_gw"].max()) * 1.04],
                      gridcolor=GRID, showgrid=True)
+    if short.max() > 0.05:
+        t = int(short.to_numpy().argmax())
+        fig.add_annotation(x=hours[t], y=float(d["load_plus_reserve_gw"].iloc[t]),
+                           text=f"Short by {short.max():.1f} GW", showarrow=True, arrowhead=0,
+                           ay=-30, font={"color": SHORT, "size": 12})
     fig.update_xaxes(tickangle=0, nticks=8)
     date = pd.Timestamp(d["weather_date"].iloc[0])
     when = date.strftime("%-d %b %Y")
@@ -354,7 +382,8 @@ def story_stressed_day(day: pd.DataFrame | None = None) -> go.Figure:
         fig, f"A day on the {int(d['year'].iloc[0])} grid: {n_short} hours short, peaking at "
              f"{short.max():.1f} GW",
         f"Available supply by source vs load, weather of {when} on the mid-case "
-        f"{int(d['year'].iloc[0])} grid; batteries run out before dawn and after sunset")
+        f"{int(d['year'].iloc[0])} grid; batteries run out before dawn and after sunset. "
+        "Source: EIA-930 weather, EIA-860M fleet; model")
     fig.update_layout(showlegend=True,
                       legend={"orientation": "h", "y": -0.18, "font": {"size": 12}})
     return fig
@@ -384,7 +413,7 @@ def story_risk_calendar(cal: pd.DataFrame | None = None) -> go.Figure:
         fig, f"When the lights are at risk: {winter:.0%} in winter storms, the rest on late "
              "summer nights",
         f"Expected unserved energy by month and hour of day, mid case {year} (Uri week excluded; "
-        "log scale)")
+        "log scale). Source: model")
 
 
 def story_gap(room: pd.DataFrame | None = None) -> go.Figure:
@@ -410,8 +439,9 @@ def story_gap(room: pd.DataFrame | None = None) -> go.Figure:
     return _story_layout(
         fig, f"The grid is {first:.0f}-{short['mid'].iloc[:3].max():.0f} GW short through "
              f"{years[min(2, len(years) - 1)]}, about {last:.0f} GW short by {years[-1]}",
-        "Round-the-clock load that would have to come off in risky hours to meet Texas's 1-in-10 "
-        "standard; bar = mid supply, line = high to low supply (mid demand)")
+        "Round-the-clock load that would have to come off in risky hours to meet Texas's 0.1 "
+        "loss-of-load-events standard; bar = mid supply, line = high to low supply (mid "
+        "demand). Source: model")
 
 
 def story_evening_ramp(net: pd.DataFrame | None = None) -> go.Figure:
@@ -441,82 +471,96 @@ def story_evening_ramp(net: pd.DataFrame | None = None) -> go.Figure:
         fig, f"The evening ramp gets steeper: {ramps[years[0]]:.0f} GW in {years[0]}, "
              f"{ramps[years[-1]]:.0f} GW by {years[-1]}",
         "Average July-August net load by hour (load minus wind, solar and hydro), mid case: "
-        "what gas, coal, nuclear and batteries must pick up between midday and 9 pm")
-    fig.update_layout(margin={"t": 95, "l": 70, "r": 70, "b": 50})
+        "what gas, coal, nuclear and batteries must pick up between midday and 9 pm. "
+        "Source: EIA-930 (2019-2025 weather); model")
+    fig.update_layout(margin={"r": 70})
     return fig
 
 
-def _flex(by_year: pd.DataFrame | None) -> pd.DataFrame:
+def _flex_share(df: pd.DataFrame | None) -> pd.DataFrame:
     from gridkeepup import adequacy
-    return adequacy.load_results("flex_by_year") if by_year is None else by_year
+    return adequacy.load_results("flex_share") if df is None else df
 
 
 def _pct(rate: float) -> str:
     return f"{rate * 100:g}%"
 
 
-def story_flex_risk(by_year: pd.DataFrame | None = None, rate: float | None = None) -> go.Figure:
-    """Expected events a year with and without flexible data centers: ordinary vs Uri-like."""
+def story_flex_risk(share_df: pd.DataFrame | None = None,
+                    share: float | None = None) -> go.Figure:
+    """Expected loss-of-load events with and without flexible data centers, split into
+    ordinary weather and a Uri-like storm."""
     from gridkeepup import adequacy
-    b = _flex(by_year)
+    b = _flex_share(share_df)
     f = adequacy.FlexAssumptions.from_config()
-    rate = f.headline_rate if rate is None else rate
+    share = f.headline_share if share is None else share
     std = adequacy.AdequacyAssumptions.from_config().standard
     fig = go.Figure()
-    for r, label, ordinary_color in ((0.0, "no flexibility", "#9ca3af"),
-                                     (rate, f"data centers pause up to {_pct(rate)}", ACCENT)):
-        d = b[(b["rate"].round(6) == round(r, 6))].sort_values("year")
+    groups = ((0.0, "no flexibility", "#9ca3af"),
+              (share, f"{share:.0%} of new data center load steps down", ACCENT))
+    for sh, label, color in groups:
+        d = b[b["flexible_share"].round(6) == round(sh, 6)].sort_values("year")
         years = d["year"].astype(str)
         fig.add_trace(go.Bar(x=years, y=d["lole_ordinary"], name=f"Ordinary weather, {label}",
-                             offsetgroup=label, marker_color=ordinary_color,
+                             offsetgroup=label, marker_color=color,
                              hovertemplate="%{x} ordinary weather: %{y:.2f}<extra></extra>"))
         fig.add_trace(go.Bar(x=years, y=d["lole_rare"], base=d["lole_ordinary"],
                              name="Uri-like storm (2% a year)", offsetgroup=label,
-                             showlegend=r == 0.0,
-                             marker_color="#1f2937", marker_pattern_shape="/",
-                             marker_pattern_fgcolor="white",
+                             showlegend=sh == 0.0, marker_color="#1f2937",
+                             marker_pattern_shape="/", marker_pattern_fgcolor="white",
                              hovertemplate="%{x} Uri-like storm: %{y:.2f}<extra></extra>"))
     fig.add_hline(y=std, line={"color": SHORT, "dash": "dash", "width": 1.5})
     fig.add_annotation(x=1.0, xref="paper", y=std, xanchor="left", showarrow=False,
                        text=f" Standard<br> {std}", font={"color": SHORT, "size": 12})
-    flex = b[b["rate"].round(6) == round(rate, 6)]
-    rare = flex["lole_rare"]
+    last = b["year"].max()
+    none = b[(b["year"] == last) & (b["flexible_share"] == 0)].iloc[0]
+    flex = b[(b["year"] == last) & (b["flexible_share"].round(6) == round(share, 6))].iloc[0]
     _story_layout(
-        fig, "Flexible data centers wipe out ordinary-weather risk; a Uri-like storm alone "
-             "uses up the standard",
-        f"Expected rotating-outage events a year, mid case; the Uri-like storm alone is "
-        f"{rare.min():.2f}-{rare.max():.2f} events a year",
+        fig, f"If {share:.0%} of new data centers step down, {last} ordinary-weather risk falls "
+             f"from {none['lole_ordinary']:.2f} to {flex['lole_ordinary']:.2f}",
+        f"Expected loss-of-load events a year (LOLE), mid case. A Uri-like storm alone adds "
+        f"{b['lole_rare'].min():.2f}-{b['lole_rare'].max():.2f}. Source: model",
         barmode="overlay", bargap=0.35)
-    fig.update_layout(showlegend=True,
+    fig.update_layout(showlegend=True, margin={"r": 90},
                       legend={"orientation": "h", "y": -0.16, "font": {"size": 12}})
     fig.update_yaxes(title="Expected events a year", gridcolor=GRID, showgrid=True)
-    fig.update_layout(margin={"t": 95, "l": 70, "r": 90, "b": 50})
     return fig
 
 
-def story_flex_gap(by_year: pd.DataFrame | None = None) -> go.Figure:
-    """Firm capacity still missing by year, for each curtailment level."""
-    b = _flex(by_year)
-    rates = sorted(b["rate"].unique())
-    shades = ["#9ca3af", "#bfdbfe", "#60a5fa", ACCENT, "#1e3a8a"]
+def story_flex_gap(share_df: pd.DataFrame | None = None) -> go.Figure:
+    """Firm capacity still missing by year, for each share of load that can step down."""
+    from gridkeepup import adequacy
+    b = _flex_share(share_df)
+    f = adequacy.FlexAssumptions.from_config()
+    shares = sorted(b["flexible_share"].unique())
+    ramp = ["#dbeafe", "#bfdbfe", "#93c5fd", "#3b82f6", "#1e3a8a"]
     fig = go.Figure()
-    for i, r in enumerate(rates):
-        d = b[b["rate"] == r].sort_values("year")
-        hours = d["curtailed_hours"].iloc[-1]
-        label = ("No flexibility" if r == 0
-                 else f"Pause up to {_pct(r)} (~{hours:.0f} h in {int(d['year'].iloc[-1])})")
+    k = 0
+    for sh in shares:
+        d = b[b["flexible_share"] == sh].sort_values("year")
+        if sh == 0:
+            label, color = "No flexibility", "#9ca3af"
+        else:
+            label, color = f.label(sh), ramp[min(k, len(ramp) - 1)]
+            k += 1
         fig.add_trace(go.Bar(x=d["year"].astype(str), y=d["headroom_gw"], name=label,
-                             marker_color=shades[min(i, len(shades) - 1)],
+                             marker_color=color,
                              hovertemplate=f"{label}, %{{x}}: %{{y:+.1f}} GW<extra></extra>"))
     fig.add_hline(y=0, line={"color": "#111827", "width": 1})
     last = b[b["year"] == b["year"].max()]
-    best = last.sort_values("rate").iloc[-1]
-    none = last[last["rate"] == 0].iloc[0]
+    none = last[last["flexible_share"] == 0].iloc[0]
+    low = last[last["flexible_share"] > 0].sort_values("flexible_share").iloc[0]
+    head = last[last["flexible_share"].round(6) == round(f.headline_share, 6)].iloc[0]
+    def gap(h: float) -> str:
+        return f"{-h:.1f} GW short" if h < 0 else f"{h:.1f} GW spare"
+
     _story_layout(
-        fig, f"Pausing data centers {_pct(best['rate'])} of the year turns a "
-             f"{-none['headroom_gw']:.0f} GW shortfall into a surplus by {int(best['year'])}",
-        "Firm capacity missing (-) or to spare (+) against Texas's standard, mid case, by share "
-        "of new data center energy that may be curtailed", barmode="group", bargap=0.25)
+        fig, f"{int(none['year'])}: {gap(none['headroom_gw'])} with no flexibility, "
+             f"{gap(low['headroom_gw'])} at {low['flexible_share']:.0%}, "
+             f"{gap(head['headroom_gw'])} at {head['flexible_share']:.0%}",
+        "Firm capacity missing (-) or to spare (+) against Texas's 0.1 LOLE standard, mid case, "
+        "by share of new data center load that can step down. Source: model",
+        barmode="group", bargap=0.2)
     fig.update_layout(showlegend=True,
                       legend={"orientation": "h", "y": -0.16, "font": {"size": 12}})
     fig.update_yaxes(title="GW (negative = short)", gridcolor=GRID, showgrid=True,

@@ -15,6 +15,27 @@ ramp-up only 13.0 GW is drawing power that year: **+11.7 GW at system peak and +
 year** (ERCOT used 464 TWh in 2024). Low and high: +6.5 and +21.8 GW at peak. This is on
 top of the ~3.9 GW large loads already drew in March 2026.
 
+## Queue numbers (clarified 2026-12-03 after review)
+
+Two snapshots appear in the project and measure different things:
+
+- **474 GW**: large-load interconnection requests as of June 2026 (ERCOT, Senate panel, 29 Jul
+  2026). The latest total ERCOT has published as a single number.
+- **496.5 GW**: the requests ERCOT reviewed for Batch Zero as of 3 Sep 2026, the sum of its
+  categories: 66.4 GW base load and 127.9 GW studied load **conditionally included** (not
+  approved or committed; the chart in the same slide shows 125.4 GW for studied load), and
+  302.2 GW **excluded**. Final classification is due after the verification audit, in
+  December 2026.
+
+The dashboard headline and funnel use 496.5 GW (the categories the model uses as stages). An
+earlier version added the 9.1 GW already energized or approved to it and showed 506 GW; that
+sum mixed requests with connected load and was dropped.
+
+Since the Governor's directive of 3 Aug 2026, ERCOT has paused energizing new data centers
+and crypto miners of 75 MW+ until the audit is complete. The model connects nothing new before
+2027 (approved projects first); a sensitivity holds every new connection back one more year
+(2030 data center peak 9.5 GW instead of 11.7 GW; see adequacy-assumptions.md).
+
 ## Changes after the cross-check (2026-11-26)
 
 Epoch AI's frontier campuses in Texas alone added more power in 2027 than the first version

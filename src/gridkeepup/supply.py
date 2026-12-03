@@ -368,3 +368,42 @@ def project_or_snapshot() -> pd.DataFrame:
     proj = pd.read_csv(DERIVED_DIR / f"{SNAPSHOT}.csv")
     proj.attrs = json.loads((DERIVED_DIR / f"{SNAPSHOT}.json").read_text())
     return proj
+
+
+def capped(proj: pd.DataFrame, base: str = "mid", cap_gw: float = 15.3,
+           name: str | None = None) -> pd.DataFrame:
+    """``base`` scenario with new capacity limited to ``cap_gw`` a year (all fuels together).
+
+    Each year's additions (plus any backlog) are scaled down pro rata by fuel to fit the cap;
+    what does not fit carries over to the next year. Retirements are unchanged. Battery energy
+    scales with battery power.
+    """
+    name = name or f"{base}_cap{cap_gw:g}"
+    b = proj[proj["scenario"] == base]
+    cap = b.pivot(index="year", columns="fuel", values="capacity_gw").sort_index()
+    gwh = b[b["fuel"] == "Storage"].set_index("year")["storage_gwh"].sort_index()
+    today = pd.Series(proj.attrs["today_by_fuel_gw"]).reindex(cap.columns).fillna(0.0)
+    hours = float(proj.attrs.get("operating_storage_hours", 1.0))
+    prev_base, prev_cap = today.copy(), today.copy()
+    backlog = pd.Series(0.0, index=cap.columns)
+    rows = []
+    for year in cap.index:
+        delta = cap.loc[year] - prev_base
+        want = delta.clip(lower=0.0) + backlog
+        total = float(want.sum())
+        built = want * (min(1.0, cap_gw / total) if total > 0 else 1.0)
+        backlog = want - built
+        now = prev_cap + built + delta.clip(upper=0.0)
+        base_sto_new = cap.loc[year, "Storage"] - today["Storage"]
+        cap_sto_new = now["Storage"] - today["Storage"]
+        today_gwh = today["Storage"] * hours
+        sto_gwh = today_gwh + (gwh.loc[year] - today_gwh) * (
+            cap_sto_new / base_sto_new if base_sto_new > 0 else 1.0)
+        for fuel in cap.columns:
+            rows.append({"scenario": name, "year": year, "fuel": fuel,
+                         "capacity_gw": round(float(now[fuel]), 3),
+                         "storage_gwh": round(float(sto_gwh), 3) if fuel == "Storage" else 0.0})
+        prev_base, prev_cap = cap.loc[year], now
+    out = pd.concat([proj, pd.DataFrame(rows)], ignore_index=True)
+    out.attrs = dict(proj.attrs)
+    return out

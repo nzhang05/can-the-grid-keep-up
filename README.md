@@ -3,6 +3,8 @@
 **How much power will Texas's planned data centers need, where will it come from, and can
 the ERCOT grid serve them in every hour?** An open, reproducible model, built in public.
 
+**Live dashboard: [can-the-grid-keep-up.streamlit.app](https://can-the-grid-keep-up.streamlit.app/)**
+
 ERCOT is tracking several hundred gigawatts of large-load connection requests, mostly data
 centers, against an all-time peak demand of about 85 GW. Most of those requests will never
 connect. This project estimates how much will, what generation gets built to serve it, and
@@ -16,7 +18,7 @@ whether supply covers demand hour by hour, in normal and extreme weather.
 | v1 | Demand: low / mid / high data center GW by year to 2030, cross-checked against Epoch AI | done |
 | v2 | Supply: what gets built, by fuel, to 2030 (EIA-860M + ERCOT queue timed by completion history) | done |
 | v3 | Hourly adequacy: expected rotating-outage events and headroom, every hour of seven weather years | done |
-| v4 | Flexibility analysis and dashboard launch | done (dashboard ready to deploy) |
+| v4 | Flexibility analysis and dashboard launch | done ([live](https://can-the-grid-keep-up.streamlit.app/)) |
 
 ## Quick start
 
